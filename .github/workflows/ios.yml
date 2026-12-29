@@ -50,7 +50,7 @@ jobs:
         if: inputs.task == 'showcase'
         run: bash Scripts/showcase.sh
       - name: Collect the app and visual checks
-        if: always() && (inputs.task == 'device' || inputs.task == 'full' || inputs.task == 'showcase' || inputs.task == 'simulator')
+        if: always() && inputs.task != 'test'
         uses: actions/upload-artifact@v7
         with:
           name: Verseway

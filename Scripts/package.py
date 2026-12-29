@@ -35,7 +35,7 @@ let package = Package(
         .executableTarget(
             name: "AppModule",
             path: "Verseway",
-            resources: [.process("Media"), .process("Assets.xcassets"), .copy("PrivacyInfo.xcprivacy")]
+            resources: [.process("Media"), .copy("PrivacyInfo.xcprivacy")]
         )
     ]
 )

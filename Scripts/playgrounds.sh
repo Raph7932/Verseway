@@ -1,7 +1,8 @@
 #!/bin/bash
 set -euo pipefail
 base="$RUNNER_TEMP/Verseway-package"
-mkdir -p "$base"
+out="$PWD/output"
+mkdir -p "$base" "$out"
 python3 Scripts/package.py --out "$base"
 unzip -q "$base/Verseway-iPad.zip" -d "$base"
 cd "$base/Verseway.swiftpm"
@@ -24,7 +25,32 @@ app=next(root.glob("*.app"))
 p=plistlib.loads((app/"Info.plist").read_bytes())
 for key in ("NSLocationWhenInUseUsageDescription","NSAppleMusicUsageDescription"):
     assert p.get(key), key
+assert p.get("CFBundleIcons",{}).get("CFBundlePrimaryIcon"), "Missing app icon"
 for name in ('Car.png','Covers.png','Traffic.m4a','Train.m4a','Umbrella.m4a','River.m4a','Rose.m4a'):
     assert any(app.rglob(name)), "Missing "+name
 print("Swift Playgrounds app product validated", app.name)
 PY
+tablet=$(xcrun simctl list devices available --json | python3 -c '
+import json,sys
+group=json.load(sys.stdin)["devices"]
+print(next(d["udid"] for k in sorted(group,reverse=True) if ".iOS-" in k for d in group[k] if d["name"].startswith("iPad") and d["isAvailable"]))
+')
+xcrun simctl boot "$tablet" || true
+trap 'xcrun simctl shutdown "$tablet" || true' EXIT
+xcodebuild -scheme "$scheme" -destination "id=$tablet" -derivedDataPath "$base/derived" -configuration Debug build -quiet
+xcrun simctl bootstatus "$tablet" -b
+product=$(find "$base/derived/Build/Products/Debug-iphonesimulator" -maxdepth 1 -name '*.app' -print -quit)
+bundle=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$product/Info.plist")
+xcrun simctl install "$tablet" "$product"
+xcrun simctl launch "$tablet" "$bundle" -sampleTrip -AppleLanguages '(en)' -AppleLocale en_AU -guidance NO
+sandbox=$(xcrun simctl get_app_container "$tablet" "$bundle" data)
+for n in $(seq 1 60); do
+  if test -f "$sandbox/Documents/Probe.txt"; then break; fi
+  sleep 1
+done
+test -s "$sandbox/Documents/Probe.txt"
+cp "$sandbox/Documents/Probe.txt" "$out/iPad-Playground-Check.txt"
+cat "$out/iPad-Playground-Check.txt"
+xcrun simctl launch --terminate-running-process "$tablet" "$bundle" -visualCheck -AppleLanguages '(en)' -AppleLocale en_AU
+sleep 6
+xcrun simctl io "$tablet" screenshot "$out/iPad-Playground.png"
