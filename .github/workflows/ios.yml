@@ -8,17 +8,24 @@ on:
         type: choice
         options: [test, device, full]
         default: full
+      host:
+        description: Standard runner (Ubuntu is for core tests only)
+        required: true
+        type: choice
+        options: [macos-26, macos-15, ubuntu-24.04]
+        default: macos-26
 permissions:
   contents: read
 jobs:
   apple:
-    runs-on: macos-26
+    runs-on: ${{ inputs.host }}
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Inspect Apple SDK
+        if: runner.os == 'macOS'
         run: |
           xcodebuild -version
           ls /Applications | grep Xcode
