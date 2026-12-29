@@ -12,8 +12,8 @@ on:
         description: Standard runner (Ubuntu is for core tests only)
         required: true
         type: choice
-        options: [macos-26, macos-15, ubuntu-24.04]
-        default: macos-26
+        options: [macos-15, macos-26, macos-26-intel, ubuntu-24.04]
+        default: macos-15
 permissions:
   contents: read
 jobs:
@@ -27,6 +27,10 @@ jobs:
       - name: Inspect Apple SDK
         if: runner.os == 'macOS'
         run: |
+          if [ -d /Applications/Xcode_26.2.app ]; then
+            export DEVELOPER_DIR=/Applications/Xcode_26.2.app/Contents/Developer
+            echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
+          fi
           xcodebuild -version
           ls /Applications | grep Xcode
           xcrun simctl list devices available

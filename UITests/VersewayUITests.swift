@@ -1,0 +1,101 @@
+import XCTest
+
+@MainActor final class VersewayUITests: XCTestCase {
+    var app: XCUIApplication!
+    var pad: Bool { UIDevice.current.userInterfaceIdiom == .pad }
+
+    override func setUpWithError() throws {
+        continueAfterFailure = false
+    }
+
+    func start(_ extra: [String] = ["-visualCheck"]) {
+        app = XCUIApplication()
+        app.launchArguments = extra + ["-AppleLanguages", "(en)", "-AppleLocale", "en_AU", "-guidance", "NO"]
+        app.launch()
+    }
+
+    func tap(_ id: String, file: StaticString = #filePath, line: UInt = #line) {
+        let button = app.buttons[id].firstMatch
+        XCTAssertTrue(button.waitForExistence(timeout: 6), "Missing \(id) on \(app.debugDescription.prefix(4500))", file: file, line: line)
+        button.tap()
+    }
+
+    func shot(_ name: String, wait: Double = 1.2) {
+        Thread.sleep(forTimeInterval: wait)
+        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        attachment.name = (pad ? "iPad" : "iPhone") + "-" + name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
+    func testDrive() {
+        start()
+        XCTAssertTrue(app.buttons["home-go"].waitForExistence(timeout: 10))
+        shot("01-Route")
+        tap("river-preview")
+        shot("02-Scenic")
+        tap("home-go")
+        shot("03-Guidance")
+        tap("next")
+        shot("04-Skip")
+        XCTAssertTrue(app.buttons["expand"].label.contains("Slow Traffic"))
+        tap("expand")
+        shot("05-Player")
+        tap("detour")
+        shot("06-Detour", wait: 3.2)
+        tap("recenter")
+        XCTAssertTrue(app.buttons["overview"].waitForExistence(timeout: 5))
+        tap("endTrip")
+        app.buttons["End trip"].firstMatch.tap()
+        shot("07-Places")
+        tap("fav0")
+        XCTAssertTrue(app.buttons["home-go"].waitForExistence(timeout: 5))
+    }
+
+    func testStreetMap() {
+        start()
+        tap("history")
+        shot("08-History")
+        tap("myStreets")
+        shot("09-Memories")
+        tap("closePanel")
+        tap("Close My streets")
+        tap("music")
+        shot("10-Mixes")
+        tap("closePanel")
+        tap("places")
+        shot("11-Search")
+    }
+
+    func testArrival() {
+        start(["-nearArrival"])
+        XCTAssertTrue(app.buttons["stay"].waitForExistence(timeout: 12))
+        shot("12-Arrival", wait: 0.5)
+        tap("stay")
+        XCTAssertTrue(app.buttons["fav0"].waitForExistence(timeout: 14))
+    }
+
+    func testMotion() {
+        start([])
+        tap("home-go")
+        shot("13-Moving", wait: 2.2)
+        XCTAssertTrue(app.buttons["toggle"].exists)
+        tap("toggle")
+        XCTAssertEqual(app.buttons["toggle"].label, "Play music")
+        tap("toggle")
+        XCTAssertEqual(app.buttons["toggle"].label, "Pause music")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45))
+            .press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.83, dy: 0.48)))
+        shot("14-Pan")
+        tap("recenter")
+    }
+
+    func testLandscape() {
+        start()
+        XCUIDevice.shared.orientation = .landscapeLeft
+        defer { XCUIDevice.shared.orientation = .portrait }
+        shot("15-Landscape", wait: 2)
+        tap("home-go")
+        shot("16-WideTrip")
+    }
+}

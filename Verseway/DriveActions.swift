@@ -1,0 +1,346 @@
+import SwiftUI
+import CoreLocation
+import MapKit
+
+extension Drive {
+    func markChange() {
+        demoBook.markSongChange()
+        realBook.markSongChange()
+        lastHistoryFix = nil
+    }
+
+    func play() {
+        if pausedTour { pausedTour = false; lastTick = Date() }
+        if music.offset >= song.duration - 0.02 { music.offset = 0 }
+        playing = true
+        player.start(song, at: music.offset)
+    }
+
+    func pause() {
+        playing = false
+        player.releaseSession()
+        realBook.gap()
+        lastHistoryFix = nil
+    }
+
+    func playPause() {
+        if playing { pause() } else { play() }
+    }
+
+    func skip(_ delta: Int, auto: Bool = false) {
+        if page == .arrived { return }
+        markChange()
+        music.skip(delta, automatic: auto)
+        play()
+    }
+    func finishedPlaying() {
+        guard playing else { return }
+        if page == .arrived {
+            pause()
+            songEnded = true
+            music.offset = song.duration
+            if staying {
+                finishTrip()
+                toast("Song finished")
+            }
+        } else if page == .streets {
+            pause()
+            music.offset = 0
+        } else { skip(1, auto: true) }
+    }
+
+    func seek(to value: Double) {
+        let t = value.clamped(0, max(0, song.duration - 0.1))
+        music.offset = t
+        if playing { player.seek(t) }
+    }
+
+    func selectSong(_ index: Int) {
+        music.select(index)
+        markChange()
+        play()
+    }
+
+    func load(_ items: [Song], name: String, starting: Int = 0, autoplay: Bool = false) {
+        guard items.contains(where: \.valid) else { error = "Choose a playlist with playable songs."; return }
+        let resume = autoplay || playing || page == .trip
+        pause()
+        markChange()
+        music.load(items, startingAt: starting)
+        playlist = name
+        panel = nil
+        if resume { play() }
+        if page == .plan { resetCamera() }
+    }
+
+    func toggleStar() {
+        if starred.contains(song.id) { starred.remove(song.id) }
+        else { starred.insert(song.id) }
+        UserDefaults.standard.set(Array(starred), forKey: "stars")
+    }
+
+    func marker(_ item: Song) {
+        if page == .trip { expand(); return }
+        currentPreview = item
+        panel = .marker
+    }
+
+    func expand() {
+        if page == .trip {
+            expanded = true
+            if !trip.demo { askForAlternative() }
+        } else { panel = .queue }
+    }
+
+    func showStreets() {
+        previousPage = page
+        liveHistory = !trip.demo
+        currentMemory = nil
+        page = .streets
+        if !trip.demo { live.stop() }
+        resetCamera()
+    }
+    func closeStreets() {
+        currentMemory = nil
+        page = previousPage
+        if !trip.demo && page == .plan { live.request() }
+        resetCamera()
+    }
+    func toggleBook(_ liveMode: Bool) {
+        liveHistory = liveMode
+        currentMemory = nil
+        resetCamera()
+    }
+    func listen(_ memory: StreetPlay) {
+        if memory.song.id == song.id { playPause(); return }
+        if let i = music.songs.firstIndex(where: { $0.id == memory.song.id }) {
+            selectSong(i)
+        } else if memory.song.asset != nil {
+            load(Song.drive, name: "Drive home", starting: memory.song.hue, autoplay: true)
+        } else {
+            load([memory.song], name: memory.street, autoplay: true)
+        }
+    }
+
+    func enableHistory(_ value: Bool) {
+        historyEnabled = value
+        UserDefaults.standard.set(value, forKey: "rememberStreets")
+        if !value {
+            live.clearGeocode()
+            lastHistoryFix = nil
+            realBook.gap()
+            saveHistory()
+        }
+    }
+    func saveHistory() {
+        guard historyDirty else { return }
+        lastSave = Date()
+        if LocalShelf.save(realBook.plays, "streets.json") { historyDirty = false }
+        else { error = "The on-device street history could not be saved." }
+    }
+
+    func clearStreets(demo: Bool) {
+        if demo { demoBook.erase(demo: true) }
+        else {
+            realBook.erase(demo: false)
+            historyDirty = true
+            saveHistory()
+        }
+        currentMemory = nil
+        resetCamera()
+    }
+    func removeMemory(_ memory: StreetPlay) {
+        if memory.demo { demoBook.forget(memory.id) }
+        else {
+            realBook.forget(memory.id)
+            historyDirty = true
+            saveHistory()
+        }
+        if memory.id == currentMemory { currentMemory = nil }
+    }
+    func setUnits(_ value: Measures, demo isDemo: Bool) {
+        if isDemo { demoUnit = value } else { unit = value }
+        UserDefaults.standard.set(value.rawValue, forKey: isDemo ? "demoUnit" : "unit")
+    }
+
+    func find(_ query: String) async {
+        let clean = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard clean.count > 1 else {
+            live.stopSearch()
+            places = []
+            searching = false
+            searchMessage = nil
+            return
+        }
+        searching = true
+        searchMessage = nil
+        do {
+            try await Task.sleep(for: .milliseconds(390))
+            try Task.checkCancellation()
+            let results = try await live.find(clean)
+            try Task.checkCancellation()
+            places = results
+            if results.isEmpty { searchMessage = "No matching places. Add a suburb or city." }
+        } catch {
+            if Task.isCancelled || error is CancellationError { return }
+            places = []
+            searchMessage = "No places found. Try a more specific address or check your connection."
+        }
+        searching = false
+    }
+
+    func planLive(to place: Place) {
+        guard !routing else { return }
+        if live.recent == nil {
+            live.request()
+            searchMessage = live.issue ?? "Waiting for your GPS position. Tap the destination again when ready."
+            return
+        }
+        searchMessage = nil
+        routing = true
+        routeTask?.cancel()
+        routeTask = Task { [weak self] in
+            guard let self else { return }
+            do {
+                let routes = try await live.routes(to: place)
+                try Task.checkCancellation()
+                choices = routes
+                destination = place
+                panel = nil
+                preview(routes[0])
+            } catch {
+                if Task.isCancelled || error is CancellationError { return }
+                searchMessage = "Route unavailable. \(error.localizedDescription)"
+            }
+            routing = false
+        }
+    }
+    func stopRequests() {
+        routeTask?.cancel()
+        routeTask = nil
+        live.cancelRoute()
+        live.stopSearch()
+        routing = false
+        searching = false
+        alternative = nil
+        alternativeMessage = nil
+    }
+    func closeSearch() {
+        stopRequests()
+        searchMessage = nil
+        places = []
+        if trip.demo { live.stop() }
+    }
+
+    func updatePosition(_ fix: CLLocation) {
+        guard page == .trip, !trip.demo else { return }
+        let p = Pin(fix.coordinate)
+        let condition = tracker.accept(p, accuracy: fix.horizontalAccuracy, age: -fix.timestamp.timeIntervalSinceNow, on: trip)
+        switch condition {
+        case .outside:
+            locationMessage = "Off route"
+            offRoute = true
+            lastHistoryFix = nil
+            realBook.gap()
+            narrator.stopSpeaking(at: .immediate)
+        case .unreliable:
+            if !offRoute { locationMessage = "Checking GPS" }
+        case .arrived: arrive()
+        case .progress(let progress):
+            elapsed = progress
+            offRoute = false
+            locationMessage = nil
+            guard historyEnabled, playing, !player.waiting, player.active == song.id, fix.horizontalAccuracy <= 35 else { return }
+            live.updateStreet(fix)
+            guard let roadName = live.roadName else { lastHistoryFix = nil; realBook.gap(); return }
+            if let before = lastHistoryFix {
+                let gap = before.distance(from: fix)
+                if gap < 8 { return }
+                if gap > 180 { realBook.gap() }
+            }
+            realBook.record(street: roadName, song: song, demo: false, points: [p])
+            lastHistoryFix = fix
+            historyDirty = true
+        }
+    }
+
+    /// The demo may branch only before the turn. A live detour must start at a recent fix.
+    var demoDetour: Bool {
+        trip.id == London.home.id && elapsed < (trip.splitTime ?? 0) - 4
+    }
+    var longerRoute: Journey? { trip.demo ? (demoDetour ? London.long : nil) : alternative }
+    var addedMinutes: Int {
+        guard let longerRoute else { return 0 }
+        return max(1, Copy.minutes(longerRoute.duration - (trip.demo ? trip.duration : timeLeft)))
+    }
+    var extraSongs: Int {
+        guard let longerRoute else { return 0 }
+        let from = trip.demo ? elapsed : 0
+        return music.mapping(from: from, until: longerRoute.duration, rate: rate).count - timeline.count
+    }
+    func askForAlternative(replace: Bool = false) {
+        guard !trip.demo, let destination, !routing else { return }
+        if !replace && Date().timeIntervalSince(lastRequest) < 20 { return }
+        lastRequest = Date()
+        alternative = nil
+        alternativeMessage = nil
+        routing = true
+        routeTask?.cancel()
+        routeTask = Task { [weak self] in
+            guard let self else { return }
+            do {
+                let routes = try await live.routes(to: destination)
+                try Task.checkCancellation()
+                guard page == .trip else { routing = false; return }
+                if replace {
+                    takeRoute(routes[0])
+                } else {
+                    let stop = timeLeft
+                    let target = max(60, song.duration * 0.8)
+                    let options = routes.filter {
+                        $0.duration > stop + 50 && $0.duration < stop + max(600, 2 * target) &&
+                        $0.metres > trip.metres * (1 - trip.fraction(at: elapsed)) + 100
+                    }
+                    alternative = options.min {
+                        abs($0.duration - stop - target) < abs($1.duration - stop - target)
+                    }
+                    if alternative == nil { alternativeMessage = "No longer route available from here." }
+                }
+            } catch {
+                guard !Task.isCancelled else { return }
+                alternativeMessage = "Couldn’t check routes. Try again when GPS and Maps are available."
+                if replace { self.error = error.localizedDescription }
+            }
+            routing = false
+        }
+    }
+
+    func takeRoute(_ newRoute: Journey) {
+        if newRoute.demo {
+            guard demoDetour, newRoute.id == London.long.id else {
+                toast("You’ve passed the river turn")
+                return
+            }
+        } else {
+            guard let here = live.recent,
+                  MKMapPoint(here.coordinate).distance(to: newRoute.start.map) < 100 else {
+                alternative = nil
+                alternativeMessage = "Your position changed. Check again from here."
+                lastRequest = .distantPast
+                return
+            }
+            elapsed = 0
+            tracker = TraceTracker()
+            offRoute = false
+            locationMessage = nil
+            lastCue = -1
+        }
+        trip = newRoute
+        expanded = false
+        panel = nil
+        alternative = nil
+        alternativeMessage = nil
+        resetCamera(true)
+        toast(newRoute.demo ? "River route · 2 min longer" : "Route updated")
+    }
+}
