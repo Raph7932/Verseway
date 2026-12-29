@@ -58,9 +58,11 @@ struct Lens {
     private var free = false
     private var target = Lens()
     private var link: CADisplayLink?
+    private var previousFrame: CFTimeInterval?
     private var lastBounds: CGRect = .zero
     private var lastLiveFocus: Pin?
     private var lastRoom: MapRoom?
+    private var settling: Task<Void, Never>?
     private lazy var pan = UIPanGestureRecognizer(target: self, action: #selector(drag(_:)))
     private lazy var pinch = UIPinchGestureRecognizer(target: self, action: #selector(zoom(_:)))
     private lazy var tap = UITapGestureRecognizer(target: self, action: #selector(picked(_:)))
@@ -84,7 +86,7 @@ struct Lens {
         tap.cancelsTouchesInView = false
     }
     required init?(coder: NSCoder) { fatalError("No storyboard") }
-    func detach() { link?.invalidate(); link = nil; apple?.delegate = nil }
+    func detach() { settling?.cancel(); link?.invalidate(); link = nil; apple?.delegate = nil }
     override func didMoveToWindow() {
         super.didMoveToWindow()
         if window == nil { link?.invalidate(); link = nil }
@@ -92,6 +94,9 @@ struct Lens {
 
     func configure(_ d: Drive, room: MapRoom, reduced: Bool, dark: Bool) {
         drive = d
+        #if DEBUG && targetEnvironment(simulator)
+        d.mapCheck = { [weak self] in self?.routeFitReport() ?? "Map unavailable" }
+        #endif
         self.room = room
         self.reduced = reduced
         if !d.demo && apple == nil {
@@ -101,6 +106,7 @@ struct Lens {
             map.showsCompass = false
             map.showsScale = false
             map.showsUserLocation = false
+            map.insetsLayoutMarginsFromSafeArea = false
             let config = MKStandardMapConfiguration(elevationStyle: .flat)
             config.pointOfInterestFilter = .excludingAll
             map.preferredConfiguration = config
@@ -110,6 +116,7 @@ struct Lens {
             glass.apple = map
             liveKey = ""
         } else if d.demo, let map = apple {
+            settling?.cancel()
             map.delegate = nil
             map.removeFromSuperview()
             apple = nil
@@ -156,8 +163,9 @@ struct Lens {
         let frame = room.rect(in: bounds)
         glass.room = frame
         if let apple {
-            apple.layoutMargins = UIEdgeInsets(top: max(0, room.top - 4), left: max(0, room.leading),
-                                                bottom: max(0, room.bottom - 4), right: max(0, room.trailing))
+            let margins = UIEdgeInsets(top: max(0, room.top - 4), left: max(0, room.leading),
+                                       bottom: max(0, room.bottom - 4), right: max(0, room.trailing))
+            if apple.layoutMargins != margins { apple.layoutMargins = margins }
             guard !free else { return }
             let points = d.page == .streets ? (d.selectedMemory?.points ?? glass.memories.flatMap(\.points)) : d.trip.line.vertices
             guard let first = points.first else { return }
@@ -179,8 +187,24 @@ struct Lens {
                 let side = MKMapPointsPerMeterAtLatitude(first.coordinate.latitude) * 200
                 targetRect = targetRect.insetBy(dx: -max(0, side - targetRect.width) / 2, dy: -max(0, side - targetRect.height) / 2)
             }
-            let edge = UIEdgeInsets(top: room.top + 48, left: room.leading + 34, bottom: room.bottom + 33, right: room.trailing + 34)
-            apple.setVisibleMapRect(targetRect, edgePadding: edge, animated: old && !reduced)
+            let padding = min(46, min(frame.height, frame.width) * 0.16)
+            // MapKit already accounts for layout margins. Only add room for the pins here.
+            let edge = UIEdgeInsets(top: padding + 8, left: padding, bottom: padding, right: padding)
+            let safeBox = frame.insetBy(dx: padding, dy: padding).offsetBy(dx: 0, dy: 4)
+            let animate = old && !reduced
+            settling?.cancel()
+            apple.setVisibleMapRect(targetRect, edgePadding: edge, animated: animate)
+            if !tracking && safeBox.width > 0 && safeBox.height > 0 {
+                let target = targetRect
+                settling = Task { @MainActor [weak self] in
+                    try? await Task.sleep(for: .milliseconds(animate ? 730 : 160))
+                    for _ in 0..<3 {
+                        guard !Task.isCancelled, let self, !self.free,
+                              self.adjustProjection(target, into: safeBox) else { return }
+                        try? await Task.sleep(for: .milliseconds(180))
+                    }
+                }
+            }
             return
         }
         guard !free else { return }
@@ -197,7 +221,7 @@ struct Lens {
             }
         case .arrived:
             target = Lens(focus: route.finish, anchor: Pin(frame.midX, frame.midY + 15),
-                          scale: max(0.82, frame.width / 490))
+                          scale: min(1.8, max(0.82, frame.width / 490)), bearing: route.line.heading(at: 1))
         case .trip where !d.overview:
             let f = route.fraction(at: d.elapsed)
             let scale = (frame.width / 495).clamped(0.52, 1.55)
@@ -211,12 +235,49 @@ struct Lens {
             glass.lens = target
             glass.setNeedsDisplay()
         } else if link == nil {
+            previousFrame = nil
             let display = CADisplayLink(target: self, selector: #selector(frameTick(_:)))
             display.preferredFrameRateRange = CAFrameRateRange(minimum: 20, maximum: 60, preferred: 60)
             display.add(to: .main, forMode: .common)
             link = display
         }
     }
+
+    /// Correct for the effective camera centre on different iPad layouts and OS versions.
+    /// MapKit stays flat and north-up, so the distance ratio can be measured on the map itself.
+    private func adjustProjection(_ rect: MKMapRect, into frame: CGRect) -> Bool {
+        guard let map = apple, map.window != nil else { return false }
+        let mid = Pin(rect.midX, rect.midY)
+        let p = glass.screen(mid)
+        let right = glass.screen(Pin(rect.maxX, rect.midY))
+        let bottom = glass.screen(Pin(rect.midX, rect.maxY))
+        let w = abs(right.x - p.x) * 2
+        let h = abs(bottom.y - p.y) * 2
+        let ratio = max(w / frame.width, h / frame.height)
+        guard ratio.isFinite, ratio > 0, p.x.isFinite, p.y.isFinite else { return false }
+        guard abs(p.x - frame.midX) > 2 || abs(p.y - frame.midY) > 2 || ratio > 1.015 || ratio < 0.93 else { return false }
+        let desired = max(rect.width / frame.width, rect.height / frame.height)
+        let anchor = map.convert(map.centerCoordinate, toPointTo: self)
+        let focus = mid + Pin(anchor.x - frame.midX, anchor.y - frame.midY) * desired
+        guard MKMapRect.world.contains(focus.map), let camera = map.camera.copy() as? MKMapCamera else { return false }
+        camera.centerCoordinate = focus.coordinate
+        camera.centerCoordinateDistance *= ratio.clamped(0.25, 5)
+        map.setCamera(camera, animated: false)
+        return true
+    }
+
+    #if DEBUG && targetEnvironment(simulator)
+    private func routeFitReport() -> String {
+        guard apple != nil, let d = drive, !d.trip.demo else { return "No MapKit view" }
+        let area = glass.room
+        let vertices = d.trip.line.vertices.map(glass.screen)
+        let start = glass.screen(d.trip.start)
+        let finish = glass.screen(d.trip.finish)
+        let fits = vertices.allSatisfy { area.insetBy(dx: 8, dy: 8).contains($0) }
+            && area.insetBy(dx: 17, dy: 17).contains(start) && area.contains(finish.shifted(0, -39))
+        return "\(fits) in \(area.integral) start \(start) finish \(finish)"
+    }
+    #endif
 
     @objc private func frameTick(_ clock: CADisplayLink) {
         if free || apple != nil || window == nil {
@@ -225,7 +286,9 @@ struct Lens {
             return
         }
         var a = glass.lens
-        let amount = (1 - exp(-max(0.008, clock.targetTimestamp - clock.timestamp) * 10.5)).clamped(0.08, 0.65)
+        let step = previousFrame.map { clock.timestamp - $0 } ?? (clock.targetTimestamp - clock.timestamp)
+        previousFrame = clock.timestamp
+        let amount = (1 - exp(-max(0.008, step) * 10.5)).clamped(0.08, 0.86)
         let theta = target.bearing - a.bearing
         let turn = atan2(sin(theta), cos(theta))
         a.bearing += turn * amount
@@ -244,6 +307,7 @@ struct Lens {
 
     private func releaseFollow() {
         guard !free else { return }
+        settling?.cancel()
         free = true
         drive?.manual = true
         glass.following = false

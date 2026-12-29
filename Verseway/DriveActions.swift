@@ -41,6 +41,8 @@ extension Drive {
             preview(routes[0])
             result("MKDirections routes: \(routes.count), metres: \(Int(trip.metres)), cues: \(trip.cues.count)")
             result("Preview without location: \(trip.simulated && !trip.demo && !live.requested && live.location == nil)")
+            try? await Task.sleep(for: .seconds(3.5))
+            result("Route within controls: \(mapCheck?() ?? "unavailable")")
         } catch { result("MKDirections unavailable: \(error.localizedDescription)") }
         try? (lines.joined(separator: "\n") + "\n").write(to: report, atomically: true, encoding: .utf8)
     }

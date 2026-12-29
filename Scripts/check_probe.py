@@ -15,3 +15,4 @@ if __name__ == "__main__":
         print("::warning::The public MapKit service probe was inconclusive. See the text report.")
     else:
         assert values["Preview without location"] == "true", "Unexpected location request"
+        assert values["Route within controls"].startswith("true "), "The map obscures part of the trip"

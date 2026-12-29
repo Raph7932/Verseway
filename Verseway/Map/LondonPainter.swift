@@ -41,7 +41,6 @@ struct LondonPainter {
         }
         values += [
             Avenue("Cheyne Walk", Array(London.beaufort[3...4])),
-            Avenue("Onslow Gardens", [Pin(-760,1110), London.house, Pin(258,618), Pin(912,287)]),
             Avenue("Cranley Place", [Pin(-108,468), Pin(368,530), Pin(625,368)]),
             Avenue("Swan Walk", [Pin(1270,1618), Pin(1155,1344), Pin(1090,1168)]),
             Avenue("Royal Avenue", [Pin(1368,1056), Pin(1130,849), Pin(962,525)]),
@@ -51,6 +50,8 @@ struct LondonPainter {
         ]
         return values
     }()
+    private static let homeRoad = Avenue("Onslow Gardens", [Pin(-760,1110), London.house, Pin(258,618), Pin(912,287)])
+    private static let labels = (mainRoads + [homeRoad] + London.grid).map { ($0.name, PathLine($0.points)) }
     private static let parks = [
         [Pin(968,2000), Pin(2085,1780), Pin(2178,2380), Pin(1760,2444), Pin(1110,2560)],
         [Pin(1220,1181), Pin(1363,1098), Pin(1712,1230), Pin(2000,1450), Pin(1620,1516), Pin(1502,1292)],
@@ -148,6 +149,9 @@ struct LondonPainter {
         let south = Self.riverside.reversed().map { $0 + Pin(28, 282) }
         ctx.shape(screen(north + south), color: river)
         ctx.road(screen(north), paint(0x6ABDE4, 0x11394F), 1)
+        let lane = screen(Self.homeRoad.points)
+        ctx.road(lane, edge, lineWidth + 1.3)
+        ctx.road(lane, way, lineWidth)
         let main = Self.mainRoads.map { screen($0.points) }.filter(visible)
         for road in main { ctx.road(road, border, majorWidth + 1.5) }
         for road in main { ctx.road(road, major, majorWidth) }
@@ -163,14 +167,16 @@ struct LondonPainter {
             ]
             let string = title as NSString
             let size = string.size(withAttributes: attributes)
-            let box = CGRect(x: pos.x - size.width * 0.5, y: pos.y - 9, width: size.width, height: 18)
+            var r = (angle - lens.bearing).truncatingRemainder(dividingBy: .pi)
+            if r > .pi / 2 { r -= .pi }
+            if r < -.pi / 2 { r += .pi }
+            let w = size.width * abs(cos(r)) + size.height * abs(sin(r)) + 6
+            let h = size.width * abs(sin(r)) + size.height * abs(cos(r)) + 5
+            let box = CGRect(x: pos.x - w * 0.5, y: pos.y - h * 0.5, width: w, height: h)
             guard !used.contains(where: { $0.intersects(box) }) else { return }
             used.append(box)
             ctx.saveGState()
             ctx.translateBy(x: pos.x, y: pos.y)
-            var r = (angle - lens.bearing).truncatingRemainder(dividingBy: .pi)
-            if r > .pi / 2 { r -= .pi }
-            if r < -.pi / 2 { r += .pi }
             ctx.rotate(by: r)
             string.draw(at: CGPoint(x: -size.width / 2, y: -size.height / 2), withAttributes: attributes)
             ctx.restoreGState()
@@ -190,17 +196,20 @@ struct LondonPainter {
             label(title, at: p, angle: lens.bearing, font: .systemFont(ofSize: 11.5, weight: .medium),
                   ink: paint(0x468535,0xA2D694), outline: park)
         }
-        let roads = s > 0.29 ? Self.mainRoads + London.grid : Self.mainRoads
-        for (i, road) in roads.enumerated() {
-            let line = PathLine(road.points)
+        let roads = Self.labels.prefix(s > 0.29 ? Self.labels.count : Self.mainRoads.count)
+        let streetFont = UIFont.systemFont(ofSize: s > 0.35 ? 11.5 : 9.5, weight: .medium)
+        let streetInk = paint(0x777064, 0xD9D3CD)
+        let streetBackground = paint(0xFEFCF4, 0x2A2B30)
+        for (i, entry) in roads.enumerated() {
+            let (name, line) = entry
             if line.length * s < 80 { continue }
+            let originalCount = used.count
             for f in [0.48,0.21,0.79,0.63,0.12] {
                 let pt = line.point(at: f)
                 if i > 0 && pt.y > 1820 - 0.165 * pt.x && pt.y < 2160 - 0.165 * pt.x { continue }
                 let angle = line.heading(at: f, window: 0.01) - .pi / 2
-                label(road.name, at: pt, angle: angle, font: .systemFont(ofSize: s > 0.35 ? 11.5 : 9.5, weight: .medium),
-                      ink: paint(0x777064, 0xD9D3CD), outline: paint(0xFEFCF4, 0x2A2B30))
-                if s < 0.46 && f == 0.21 { break }
+                label(name, at: pt, angle: angle, font: streetFont, ink: streetInk, outline: streetBackground)
+                if used.count > originalCount { break }
             }
         }
         ctx.restoreGState()

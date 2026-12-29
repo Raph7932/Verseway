@@ -96,10 +96,13 @@ import UIKit
 
     func testArrival() {
         start(["-nearArrival"])
+        tap("home-go")
         XCTAssertTrue(app.buttons["stay"].waitForExistence(timeout: 12))
+        XCTAssertTrue(app.staticTexts["You are home"].exists)
         shot("12-Arrival", wait: 0.5)
         tap("stay")
-        XCTAssertTrue(app.buttons["fav0"].waitForExistence(timeout: 14))
+        XCTAssertFalse(app.buttons["stay"].exists)
+        XCTAssertTrue(app.buttons["fav0"].waitForExistence(timeout: 30))
     }
 
     func testMotion() {

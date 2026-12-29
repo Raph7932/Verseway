@@ -85,9 +85,11 @@ final class RouteInk: UIView {
                 ctx.road(points, item.song.paint.scaled(0.71), width + 2.4)
                 ctx.road(points, item.song.paint, width)
             }
+            var dots: [CGPoint] = []
             for (previous, item) in zip(segments, segments.dropFirst()) {
                 let at = screen(route.position(at: item.from))
-                if !bounds.contains(at) { continue }
+                if !bounds.contains(at) || dots.contains(where: { hypot(at.x - $0.x, at.y - $0.y) < width * 2.6 }) { continue }
+                dots.append(at)
                 ctx.disk(at, radius: width * 0.57 + 1, color: item.song.paint.scaled(0.54))
                 ctx.disk(at, radius: width * 0.49, color: .white)
                 hits.append(Hit(rect: at.box(38), track: previous, boundary: true))
@@ -112,16 +114,28 @@ final class RouteInk: UIView {
         }
         blocked.append(here.box(68))
         if !arrival {
-            let visible = segments.count > 10 ? 8 : segments.count
-            let stride = max(1, segments.count / max(1, visible))
-            for (i, item) in segments.enumerated() where i % stride == 0 {
+            var placed: [CGPoint] = []
+            var lastCover: String?
+            let dense = segments.count > 10
+            let size: CGFloat = room.width > 600 ? 48 : (dense ? 34 : 41)
+            for item in segments {
                 // Anchor the pin to the song's stretch of road. At high zoom, use its next boundary.
                 let t = following ? item.to : item.middle
                 let point = screen(route.position(at: t))
                 if following && item.to >= route.duration - 1 { continue }
+                if dense {
+                    if placed.count >= 12 { break }
+                    if lastCover == item.song.id { continue }
+                    if placed.contains(where: { hypot(point.x - $0.x, point.y - $0.y) < size * 1.95 }) { continue }
+                }
                 let f = route.fraction(at: t)
                 let theta = route.line.heading(at: f) - (apple == nil ? lens.bearing : 0)
-                placeArtwork(item.song, near: point, theta: theta, track: item, size: room.width > 600 ? 48 : 41, ctx)
+                let before = hits.count
+                placeArtwork(item.song, near: point, theta: theta, track: item, size: size, ctx)
+                if hits.count > before {
+                    lastCover = item.song.id
+                    placed.append(point)
+                }
             }
         }
         drawCar(here, angle: angle, ctx)

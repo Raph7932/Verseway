@@ -76,6 +76,9 @@ final class Drive {
     @ObservationIgnored var resumeLocation = false
     @ObservationIgnored var historyDirty = false
     @ObservationIgnored var holdSimulation = false
+    #if DEBUG && targetEnvironment(simulator)
+    @ObservationIgnored var mapCheck: (() -> String)?
+    #endif
 
     init() {
         player.onFinish = { [weak self] in self?.finishedPlaying() }
@@ -92,15 +95,6 @@ final class Drive {
         #if DEBUG
         let args = ProcessInfo.processInfo.arguments
         if args.contains("-visualCheck") { holdSimulation = true }
-        if args.contains("-nearArrival") {
-            elapsed = 772
-            page = .trip
-            music.select(3)
-            music.offset = 16
-            lastCue = 5
-            guidance = false
-            play()
-        }
         #endif
     }
 
@@ -233,6 +227,15 @@ final class Drive {
         lastTripStart = Date()
         lastTick = Date()
         resetCamera()
+        #if DEBUG && targetEnvironment(simulator)
+        // Start the short arrival drive on GO, after Simulator has finished its first launch.
+        if ProcessInfo.processInfo.arguments.contains("-nearArrival"), item.id == London.home.id {
+            elapsed = item.duration - 8
+            music.select(3)
+            music.offset = 3
+            guidance = false
+        }
+        #endif
         markChange()
         if !playing { play() }
         if !item.simulated { live.request() }

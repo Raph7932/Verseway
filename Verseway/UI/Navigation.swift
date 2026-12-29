@@ -148,11 +148,12 @@ struct TimelineBar: View {
         let duration = max(0.001, d.song.duration)
         let value = (dragging ?? (d.music.offset / duration)).clamped(0, 1)
         let mark = (d.activeCue.time - d.elapsed + d.musicPosition) / d.musicDuration
+        let thickness: CGFloat = dragging == nil ? 6 : 9
         let bar = GeometryReader { g in
             ZStack(alignment: .leading) {
-                Capsule().fill(white ? .white.opacity(0.28) : Color.ash)
+                Capsule().fill(white ? .white.opacity(0.28) : Color.ash).frame(height: thickness)
                 Capsule().fill(white ? .white : d.song.color)
-                    .frame(width: max(0, g.size.width * value))
+                    .frame(width: max(0, g.size.width * value), height: thickness)
                 if !white && d.page == .trip && mark > value && mark > 0.035 && mark < 0.965 && !d.offRoute {
                     Image(systemName: d.activeCue.move.symbol)
                         .font(.system(size: 10, weight: .heavy))
@@ -162,7 +163,7 @@ struct TimelineBar: View {
                         .offset(x: g.size.width * mark - 11)
                         .accessibilityHidden(true)
                 }
-            }.frame(height: dragging == nil ? 6 : 9).frame(maxHeight: .infinity)
+            }.frame(height: thickness).frame(maxHeight: .infinity)
         }.frame(height: seekable ? 29 : 18)
         if seekable {
             bar.contentShape(Rectangle())
