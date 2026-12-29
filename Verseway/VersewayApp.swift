@@ -97,6 +97,8 @@ struct Dashboard: View {
         .task {
             if ProcessInfo.processInfo.arguments.contains("-demoCapture") {
                 await d.captureTour()
+            } else if ProcessInfo.processInfo.arguments.contains("-sampleTrip") {
+                await d.runSample()
             }
         }
         #endif

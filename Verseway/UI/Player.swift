@@ -29,6 +29,14 @@ struct BigPlayer: View {
                             .frame(width: 41, height: 44)
                     }.accessibilityLabel(d.starred.contains(now.id) ? "Remove favourite" : "Favourite song")
                     Menu {
+                        Button { d.setChorus(d.music.offset) } label: {
+                            Label("Mark chorus here", systemImage: "music.note")
+                        }
+                        if d.choruses[now.id] != nil {
+                            Button { d.setChorus(nil) } label: {
+                                Label("Remove chorus mark", systemImage: "minus.circle")
+                            }
+                        }
                         Button { d.panel = .music } label: { Label("Change music", systemImage: "music.note.list") }
                         if !standalone {
                             Button { d.panel = .route } label: { Label("Trip details", systemImage: "map") }
@@ -47,6 +55,10 @@ struct BigPlayer: View {
                 HStack {
                     Text(Copy.clock(d.musicPosition))
                     Spacer()
+                    if let mark = d.chorusTime {
+                        Label("Chorus \(Copy.clock(mark * d.rate))", systemImage: "music.note")
+                        Spacer()
+                    }
                     Text("−" + Copy.clock(d.musicDuration - d.musicPosition))
                 }.monospacedDigit().font(.caption).opacity(0.78)
             }

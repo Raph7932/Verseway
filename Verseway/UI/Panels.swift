@@ -192,7 +192,7 @@ struct Preferences: View {
             Section("About") {
                 LabeledContent("Verseway", value: "1.0")
                 Text("Use the demo while stationary. Live travel needs a GPS-capable device, location access and a network connection. Routes and track counts are estimates. The app pauses in the background.")
-                Text("The demo uses an illustrated London map, invented places and short original instrumentals. The tagged refrain is specific to Left on Rose. Live instructions follow GPS.")
+                Text("The demo uses an illustrated London map and short original instrumentals. Left on Rose has a marked chorus. To tag a song, pause it at the chorus and choose Mark chorus here in the player menu. Live instructions always follow GPS.")
             }.font(.subheadline)
         }
         .navigationTitle("Settings")

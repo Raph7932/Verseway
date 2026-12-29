@@ -12,5 +12,6 @@ mkdir -p "$base/Payload"
 ditto "$app" "$base/Payload/Verseway.app"
 (cd "$base" && /usr/bin/zip -qr Verseway.ipa Payload)
 cp "$base/Verseway.ipa" output/
+python3 Scripts/verify_ipa.py output/Verseway.ipa
 shasum -a 256 output/Verseway.ipa
 unzip -l output/Verseway.ipa

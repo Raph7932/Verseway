@@ -4,6 +4,45 @@ import MapKit
 
 extension Drive {
     #if DEBUG && targetEnvironment(simulator)
+    /// Strictly synthetic inputs. Only invoked in a clean CI simulator, never in device builds.
+    func runSample() async {
+        let folder = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let report = folder.appendingPathComponent("Probe.txt")
+        var lines: [String] = []
+        func result(_ detail: String) { lines.append(detail) }
+        if let sample = Assets.file("River", "m4a") {
+            let imported = await library.add([sample])
+            if let first = imported.first {
+                result("Imported audio duration: \(first.duration)")
+                load([first], name: "Import test", autoplay: true)
+                try? await Task.sleep(for: .seconds(1.6))
+                result("AVAudioPlayer seconds after 1.6 s: \(music.offset)")
+                pause()
+                load(Song.drive, name: "Drive home")
+                try? library.remove(first)
+                result("Temporary import removed: \(library.files.isEmpty)")
+            } else { result("Local file import did not finish") }
+        } else { result("Missing original audio") }
+        let townHall = CLLocation(latitude: -33.87312, longitude: 151.20634)
+        let opera = Place(name: "Sydney Opera House", address: "Bennelong Point",
+                          point: Pin(CLLocationCoordinate2D(latitude: -33.85709, longitude: 151.21526)))
+        do {
+            live.location = townHall
+            let matches = try await live.find("Sydney Opera House, Sydney NSW, Australia")
+            result("MKLocalSearch public matches: \(matches.count)")
+        } catch { result("MKLocalSearch unavailable: \(error.localizedDescription)") }
+        do {
+            live.location = CLLocation(latitude: townHall.coordinate.latitude, longitude: townHall.coordinate.longitude)
+            let routes = try await live.routes(to: opera)
+            choices = routes
+            destination = opera
+            preview(routes[0])
+            result("MKDirections routes: \(routes.count), metres: \(Int(trip.metres)), cues: \(trip.cues.count)")
+            result("No personal location or music library permissions requested.")
+        } catch { result("MKDirections unavailable: \(error.localizedDescription)") }
+        try? (lines.joined(separator: "\n") + "\n").write(to: report, atomically: true, encoding: .utf8)
+    }
+
     /// A deterministic walkthrough for recording the real native views on a clean simulator.
     func captureTour() async {
         do {

@@ -76,6 +76,8 @@ struct MusicChoice: View {
                     do {
                         try lib.remove(song)
                         d.savedSongs.removeAll { $0.id == song.id }
+                        d.choruses[song.id] = nil
+                        LocalShelf.save(d.choruses, "choruses.json")
                         d.starred.remove(song.id)
                         UserDefaults.standard.set(Array(d.starred), forKey: "stars")
                         LocalShelf.save(d.savedSongs, "starred.json")

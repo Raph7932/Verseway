@@ -6,14 +6,14 @@ on:
         description: Build scope
         required: true
         type: choice
-        options: [test, device, full, playgrounds]
+        options: [test, device, full, playgrounds, showcase]
         default: full
       host:
         description: Standard runner (Ubuntu is for core tests only)
         required: true
         type: choice
         options: [macos-15, macos-26, macos-26-intel, ubuntu-24.04]
-        default: macos-15
+        default: macos-26-intel
 permissions:
   contents: read
 jobs:
@@ -32,8 +32,7 @@ jobs:
             echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
           fi
           xcodebuild -version
-          ls /Applications | grep Xcode
-          xcrun simctl list devices available
+          xcrun --sdk iphoneos --show-sdk-version
       - name: Route and queue tests
         run: swift test
       - name: Build unsigned iPhone and iPad app
@@ -45,8 +44,11 @@ jobs:
       - name: Exercise Simulator
         if: inputs.task == 'full'
         run: bash Scripts/simulator.sh
+      - name: Record Simulator and probe local audio and public landmarks
+        if: inputs.task == 'showcase'
+        run: bash Scripts/showcase.sh
       - name: Collect the app and visual checks
-        if: always() && (inputs.task == 'device' || inputs.task == 'full')
+        if: always() && (inputs.task == 'device' || inputs.task == 'full' || inputs.task == 'showcase')
         uses: actions/upload-artifact@v7
         with:
           name: Verseway

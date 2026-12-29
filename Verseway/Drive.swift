@@ -45,6 +45,7 @@ final class Drive {
         return savedPlaces.contains { $0.point == destination.point }
     }
     var savedSongs = LocalShelf.read("starred.json", as: [Song].self) ?? []
+    var choruses = LocalShelf.read("choruses.json", as: [String: Double].self) ?? [:]
     var searching = false
     var routing = false
     var searchMessage: String?
@@ -121,9 +122,19 @@ final class Drive {
         return trip.cues[now]
     }
     var turnIsNow: Bool { activeCue.time - elapsed <= (trip.demo ? 5 : 2) }
+    var chorusTime: Double? { choruses[song.id] ?? song.refrain }
     var refrain: Bool {
-        trip.demo && playing && (music.refrainMatches(after: activeCue.time - elapsed, rate: rate)
-            || (turnIsNow && song.refrain.map { abs($0 - music.offset) < 0.85 } == true))
+        guard playing, !offRoute, locationMessage == nil, !player.waiting else { return false }
+        return music.refrainMatches(after: activeCue.time - elapsed, rate: rate, overriding: chorusTime)
+            || (turnIsNow && chorusTime.map { abs($0 - music.offset) < 0.85 } == true)
+    }
+    func setChorus(_ time: Double?) {
+        choruses[song.id] = time
+        guard LocalShelf.save(choruses, "choruses.json") else {
+            error = "Couldn’t save the chorus timing."
+            return
+        }
+        toast(time.map { "Chorus marked at " + Copy.clock($0 * rate) } ?? "Custom chorus cleared")
     }
     var arrivalClock: String {
         if trip.demo { return Copy.clock((17 * 60 + 20) + trip.duration / 60) }

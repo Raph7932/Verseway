@@ -2,6 +2,17 @@ import XCTest
 @testable import VersewayCore
 
 final class RobustnessTests: XCTestCase {
+    func testPersonalChorusNeverMovesAnInstruction() {
+        var q = Soundtrack()
+        q.load([Song(id: "mine", title: "Local", artist: "", duration: 181, hue: 0)])
+        q.offset = 70
+        XCTAssertFalse(q.refrainMatches(after: 22, rate: 1))
+        XCTAssertTrue(q.refrainMatches(after: 22, rate: 1, overriding: 92))
+        XCTAssertFalse(q.refrainMatches(after: 20, rate: 1, overriding: 92))
+        XCTAssertFalse(q.refrainMatches(after: 112, rate: 1, overriding: 182))
+        XCTAssertFalse(q.refrainMatches(after: -1, rate: 1, overriding: 69))
+        XCTAssertEqual(q.offset, 70)
+    }
     // An independently constructed music clock exercises tracks, skipped starts and partial endings.
     func testProjectionAgainstAbsoluteClock() {
         var rng: UInt64 = 913

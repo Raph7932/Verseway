@@ -132,8 +132,8 @@ struct Soundtrack {
     }
 
     /// Only explicitly tagged media can earn a musical cue. Route timing is never changed.
-    func refrainMatches(after interval: Double, rate: Double) -> Bool {
-        guard let marker = current.refrain, interval >= 0 else { return false }
+    func refrainMatches(after interval: Double, rate: Double, overriding marker: Double? = nil) -> Bool {
+        guard let marker = marker ?? current.refrain, marker >= 0, marker < current.duration, interval >= 0 else { return false }
         return abs((marker - offset) * rate - interval) < max(1.5, rate * 0.6)
     }
 }
