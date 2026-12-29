@@ -14,7 +14,7 @@ struct Song: Codable, Hashable, Identifiable, Sendable {
     var valid: Bool { duration.isFinite && duration >= 1 && duration <= 86400 }
 
     static let drive: [Song] = [
-        Song(id: "rose", title: "Left on Rose", artist: "Mila North", duration: 21.6, hue: 0, asset: "Rose", refrain: 9),
+        Song(id: "rose", title: "Left on Rose", artist: "Mila North", duration: 21.6, hue: 0, asset: "Rose", refrain: 9.9),
         Song(id: "traffic", title: "Slow Traffic", artist: "The Signals", duration: 20.4, hue: 1, asset: "Traffic"),
         Song(id: "blue", title: "Blue Umbrella", artist: "June & Co", duration: 19.2, hue: 2, asset: "Umbrella"),
         Song(id: "train", title: "Last Train", artist: "Night Bus Choir", duration: 23.4, hue: 3, asset: "Train"),

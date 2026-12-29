@@ -53,7 +53,8 @@ final class RouteTests: XCTestCase {
     func testRefrainOnlyWhenSynchronized() {
         var q = Soundtrack()
         XCTAssertTrue(q.refrainMatches(after: London.home.cues[0].time, rate: 10))
-        q.offset = 8.5
+        XCTAssertEqual(London.home.cues[0].time / 10, q.current.refrain)
+        q.offset = 9.4
         XCTAssertTrue(q.refrainMatches(after: 5, rate: 10))
         XCTAssertFalse(q.refrainMatches(after: 14, rate: 10))
         q.skip(1)

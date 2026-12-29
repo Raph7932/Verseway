@@ -55,5 +55,8 @@ PY
   xcrun simctl shutdown "$id" || true
 }
 run_tests "$phone" iPhone
-run_tests "$pad" iPad -only-testing:VersewayUITests/VersewayUITests/testDrive -only-testing:VersewayUITests/VersewayUITests/testLandscape
+run_tests "$pad" iPad -only-testing:VersewayUITests/VersewayUITests/testDrive \
+  -only-testing:VersewayUITests/VersewayUITests/testLandscape \
+  -only-testing:VersewayUITests/VersewayUITests/testMemoryPlayback \
+  -only-testing:VersewayUITests/VersewayUITests/testSongBoundary
 exit "$result"

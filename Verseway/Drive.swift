@@ -224,8 +224,6 @@ final class Drive {
         offRoute = false
         alternative = nil
         alternativeMessage = nil
-        lastTripStart = Date()
-        lastTick = Date()
         resetCamera()
         #if DEBUG && targetEnvironment(simulator)
         // Start the short arrival drive on GO, after Simulator has finished its first launch.
@@ -238,6 +236,8 @@ final class Drive {
         #endif
         markChange()
         if !playing { play() }
+        lastTripStart = Date()
+        lastTick = lastTripStart
         if !item.simulated { live.request() }
         UIApplication.shared.isIdleTimerDisabled = true
     }

@@ -111,6 +111,22 @@ import UIKit
         XCTAssertTrue(app.buttons["fav0"].waitForExistence(timeout: 30))
     }
 
+    func testContinuousDrive() {
+        // No frozen clock or time jumps. Wait for the actual AVAudioPlayer delegate at each boundary.
+        start([])
+        tap("home-go")
+        for name in ["Left on Rose", "Slow Traffic", "Blue Umbrella", "Last Train"] {
+            let current = app.buttons.matching(NSPredicate(format: "identifier == %@ AND label CONTAINS %@", "expand", name)).firstMatch
+            XCTAssertTrue(current.waitForExistence(timeout: 34), "Did not hear the queue advance to \(name)")
+        }
+        XCTAssertTrue(app.staticTexts["You are home"].waitForExistence(timeout: 34))
+        XCTAssertTrue(app.staticTexts["Last Train"].exists)
+        let done = app.buttons.matching(NSPredicate(format: "identifier == %@ AND label == %@", "stopMusic", "Done")).firstMatch
+        XCTAssertTrue(done.waitForExistence(timeout: 22), "The last track should finish at the destination")
+        tap("stopMusic")
+        XCTAssertTrue(app.buttons["fav0"].waitForExistence(timeout: 8))
+    }
+
     func testMotion() {
         start([])
         tap("home-go")

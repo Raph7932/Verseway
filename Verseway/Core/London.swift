@@ -15,14 +15,16 @@ enum London {
     static let office = [king, Pin(785, 1054), Pin(1035, 909), Pin(1130, 849)]
     static let cafe = [fork, Pin(520, 1780), Pin(388, 1812)]
     static let library = [Pin(1570, 745), Pin(1360, 642), Pin(1190, 558)]
+    // The first turn on this fictional route meets the recorded instrumental hook at 9.9 seconds.
+    static let bridgeSeconds = 99.0
     static let common = [
-        Leg(street: "Chelsea Bridge", points: [origin, bridge], seconds: 90, move: .left, next: "Chelsea Embankment")
+        Leg(street: "Chelsea Bridge", points: [origin, bridge], seconds: bridgeSeconds, move: .left, next: "Chelsea Embankment")
     ]
     static func options(_ place: Int) -> [Journey] {
         var legs = common
         if place == 2 {
             legs += [
-                Leg(street: "Chelsea Embankment", points: bank, seconds: 284, move: .straight, next: "Chelsea Embankment"),
+                Leg(street: "Chelsea Embankment", points: bank, seconds: 374 - bridgeSeconds, move: .straight, next: "Chelsea Embankment"),
                 Leg(street: "Chelsea Embankment", points: cafe, seconds: 106, move: .finish, next: "Rose Café")
             ]
             return [Journey(id: "cafe", title: "Rose Café", address: "Chelsea Embankment", label: "riverside",
@@ -30,7 +32,7 @@ enum London {
         }
 
         let branch = place == 1 ? 350.0 : 410.0
-        legs.append(Leg(street: "Chelsea Embankment", points: bank, seconds: branch - 90,
+        legs.append(Leg(street: "Chelsea Embankment", points: bank, seconds: branch - bridgeSeconds,
                         move: .right, next: "Oakley Street"))
         let direct = legs + [
             Leg(street: "Oakley Street", points: bend, seconds: place == 1 ? 155 : 140,
