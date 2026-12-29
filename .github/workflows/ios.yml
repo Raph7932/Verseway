@@ -1,0 +1,41 @@
+name: Build Verseway
+on:
+  workflow_dispatch:
+    inputs:
+      task:
+        description: Build scope
+        required: true
+        type: choice
+        options: [test, device, full]
+        default: full
+permissions:
+  contents: read
+jobs:
+  apple:
+    runs-on: macos-26
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Inspect Apple SDK
+        run: |
+          xcodebuild -version
+          ls /Applications | grep Xcode
+          xcrun simctl list devices available
+      - name: Route and queue tests
+        run: swift test
+      - name: Build unsigned iPhone and iPad app
+        if: inputs.task != 'test'
+        run: bash Scripts/device.sh
+      - name: Exercise Simulator
+        if: inputs.task == 'full'
+        run: bash Scripts/simulator.sh
+      - name: Collect the app and visual checks
+        if: always() && inputs.task != 'test'
+        uses: actions/upload-artifact@v7
+        with:
+          name: Verseway
+          path: output/
+          retention-days: 3
+          if-no-files-found: ignore
