@@ -12,7 +12,7 @@ struct MusicChoice: View {
             Section {
                 mix(Song.drive, name: "Drive home")
                 mix(Song.afterDark, name: "After dark")
-                let stars = (Song.drive + lib.files + d.music.songs).reduce(into: [Song]()) { items, track in
+                let stars = (d.savedSongs + Song.drive + lib.files + d.music.songs).reduce(into: [Song]()) { items, track in
                     if d.starred.contains(track.id), !items.contains(where: { $0.id == track.id }) { items.append(track) }
                 }
                 if !stars.isEmpty { mix(stars, name: "Favourites") }
@@ -75,6 +75,10 @@ struct MusicChoice: View {
                 Button("Remove \(song.title)", role: .destructive) {
                     do {
                         try lib.remove(song)
+                        d.savedSongs.removeAll { $0.id == song.id }
+                        d.starred.remove(song.id)
+                        UserDefaults.standard.set(Array(d.starred), forKey: "stars")
+                        LocalShelf.save(d.savedSongs, "starred.json")
                         if d.music.songs.contains(song) {
                             d.pause()
                             d.music.load(Song.drive)

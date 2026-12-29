@@ -10,8 +10,8 @@ extension Pin {
     var coordinate: CLLocationCoordinate2D { map.coordinate }
 }
 
-struct Place: Identifiable {
-    let id = UUID()
+struct Place: Identifiable, Codable {
+    var id = UUID()
     let title: String
     let address: String
     let point: Pin
@@ -28,6 +28,20 @@ struct Place: Identifiable {
         let value = MKMapItem(placemark: MKPlacemark(coordinate: point.coordinate))
         value.name = title
         return value
+    }
+
+    func named(_ name: String) -> Place {
+        let label = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let details = address.isEmpty ? title : address
+        return Place(name: label.isEmpty ? title : label, address: details, point: point)
+    }
+
+    var icon: String {
+        switch title.lowercased() {
+        case "home": return "house.fill"
+        case "work": return "briefcase.fill"
+        default: return "mappin.and.ellipse"
+        }
     }
 }
 

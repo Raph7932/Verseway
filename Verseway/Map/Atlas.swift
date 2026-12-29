@@ -290,9 +290,15 @@ struct Lens {
         }
     }
     func mapView(_ mapView: MKMapView, regionWillChangeAnimated animated: Bool) {
-        if mapView.subviews.flatMap({ $0.gestureRecognizers ?? [] }).contains(where: {
-            $0.state == .began || $0.state == .changed
-        }) { releaseFollow() }
+        for child in mapView.subviews {
+            guard let gestures = child.gestureRecognizers else { continue }
+            for recognizer in gestures {
+                if recognizer.state == .began || recognizer.state == .changed {
+                    releaseFollow()
+                    return
+                }
+            }
+        }
     }
     func mapViewDidChangeVisibleRegion(_ mapView: MKMapView) { glass.setNeedsDisplay() }
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,

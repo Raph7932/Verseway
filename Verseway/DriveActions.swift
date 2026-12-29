@@ -3,6 +3,38 @@ import CoreLocation
 import MapKit
 
 extension Drive {
+    #if DEBUG && targetEnvironment(simulator)
+    /// A deterministic walkthrough for recording the real native views on a clean simulator.
+    func captureTour() async {
+        do {
+            guidance = false
+            try await Task.sleep(for: .seconds(5))
+            go(London.home)
+            try await Task.sleep(for: .seconds(11.7))
+            skip(2)
+            try await Task.sleep(for: .seconds(2.8))
+            expand()
+            try await Task.sleep(for: .seconds(3))
+            takeRoute(London.long)
+            try await Task.sleep(for: .seconds(3.6))
+            resetCamera()
+            try await Task.sleep(for: .seconds(2.4))
+            // Jump ahead in the simulated drive so the recording also shows arrival and history.
+            elapsed = 892
+            selectSong(0)
+            seek(to: 14.4)
+            try await Task.sleep(for: .seconds(3))
+            stay()
+            try await Task.sleep(for: .seconds(5.1))
+            if page == .arrived { finishTrip() }
+            try await Task.sleep(for: .seconds(1.2))
+            showStreets()
+            try await Task.sleep(for: .seconds(2.2))
+            currentMemory = history.first(where: { $0.street == "King’s Road" })?.id
+        } catch { return }
+    }
+    #endif
+
     func markChange() {
         demoBook.markSongChange()
         realBook.markSongChange()
@@ -74,9 +106,39 @@ extension Drive {
     }
 
     func toggleStar() {
-        if starred.contains(song.id) { starred.remove(song.id) }
-        else { starred.insert(song.id) }
+        if starred.contains(song.id) {
+            starred.remove(song.id)
+            savedSongs.removeAll { $0.id == song.id }
+        } else {
+            starred.insert(song.id)
+            savedSongs.insert(song, at: 0)
+        }
         UserDefaults.standard.set(Array(starred), forKey: "stars")
+        if !LocalShelf.save(savedSongs, "starred.json") { error = "Unable to save your favourites." }
+    }
+    func savePlace(_ name: String) {
+        guard let destination, !trip.demo else { return }
+        let newItem = destination.named(name)
+        var updated = savedPlaces.filter { $0.point != newItem.point }
+        if updated.contains(where: { $0.title.localizedCaseInsensitiveCompare(newItem.title) == .orderedSame }) {
+            error = "There’s already a favourite with that name. Use a different name or remove the old favourite first."
+            return
+        }
+        updated.insert(newItem, at: 0)
+        guard LocalShelf.save(updated, "saved-places.json") else {
+            error = "Couldn’t save this place on your device."
+            return
+        }
+        savedPlaces = updated
+        toast("Saved " + newItem.title)
+    }
+    func removePlace(_ place: Place) {
+        let updated = savedPlaces.filter { $0.id != place.id }
+        guard LocalShelf.save(updated, "saved-places.json") else {
+            error = "Couldn’t update your saved places."
+            return
+        }
+        savedPlaces = updated
     }
 
     func marker(_ item: Song) {
@@ -193,7 +255,7 @@ extension Drive {
         guard !routing else { return }
         if live.recent == nil {
             live.request()
-            searchMessage = live.issue ?? "Waiting for your GPS position. Tap the destination again when ready."
+            searchMessage = live.issue
             return
         }
         searchMessage = nil
@@ -297,9 +359,10 @@ extension Drive {
                 } else {
                     let stop = timeLeft
                     let target = max(60, song.duration * 0.8)
+                    let metresLeft = trip.metres * (1 - trip.fraction(at: elapsed))
                     let options = routes.filter {
                         $0.duration > stop + 50 && $0.duration < stop + max(600, 2 * target) &&
-                        $0.metres > trip.metres * (1 - trip.fraction(at: elapsed)) + 100
+                        $0.metres > metresLeft + 100
                     }
                     alternative = options.min {
                         abs($0.duration - stop - target) < abs($1.duration - stop - target)

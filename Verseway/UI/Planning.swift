@@ -59,6 +59,8 @@ struct PlaceSymbol: View {
 struct PlanCard: View {
     @Bindable var d: Drive
     var compact: Bool
+    @State private var saving = false
+    @State private var label = ""
     var body: some View {
         VStack(alignment: .leading, spacing: compact ? 6 : 9) {
             HStack(alignment: .top, spacing: 2) {
@@ -76,6 +78,11 @@ struct PlanCard: View {
                     }.frame(maxWidth: .infinity, alignment: .leading)
                 }.buttonStyle(Press()).accessibilityIdentifier("changeDestination")
                 if !d.trip.demo {
+                    ControlIcon(symbol: d.isSaved ? "bookmark.fill" : "bookmark",
+                                label: d.isSaved ? "View saved places" : "Save destination", tint: .rose) {
+                        if d.isSaved { d.panel = .search }
+                        else { label = d.trip.title; saving = true }
+                    }
                     ControlIcon(symbol: "map.fill", label: "Trip options", tint: .roadBlue) { d.panel = .route }
                 }
                 DismissButton(label: "Close directions") { d.browse() }
@@ -98,6 +105,13 @@ struct PlanCard: View {
             }.buttonStyle(Press()).accessibilityIdentifier("music")
         }.padding(.horizontal, compact ? 13 : 16).padding(.top, compact ? 13 : 17)
             .padding(.bottom, compact ? 12 : 15).floatSurface(31)
+            .alert("Save destination", isPresented: $saving) {
+                TextField("Home, Work or a name", text: $label)
+                Button("Save") { d.savePlace(label) }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Store this address on this device. Find it again in Search Maps.")
+            }
     }
 }
 

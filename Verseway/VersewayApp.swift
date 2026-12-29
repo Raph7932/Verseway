@@ -93,6 +93,13 @@ struct Dashboard: View {
         }
         .ignoresSafeArea(.keyboard)
         .onReceive(ticks) { d.tick($0) }
+        #if DEBUG && targetEnvironment(simulator)
+        .task {
+            if ProcessInfo.processInfo.arguments.contains("-demoCapture") {
+                await d.captureTour()
+            }
+        }
+        #endif
         .onChange(of: scene) { _, new in
             if new == .background { d.background() }
             else if new == .active { d.foreground() }

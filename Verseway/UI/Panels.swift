@@ -83,6 +83,35 @@ struct SearchPlaces: View {
                     }
                 }
             } else {
+                if !d.savedPlaces.isEmpty {
+                    Section("Saved places") {
+                        ForEach(d.savedPlaces) { place in
+                            Button { selected = place; confirm = true } label: {
+                                HStack(spacing: 10) {
+                                    Image(systemName: place.icon)
+                                        .foregroundStyle(.white).frame(width: 38, height: 38)
+                                        .background(Color.roadBlue, in: Circle())
+                                    VStack(alignment: .leading) {
+                                        Text(place.title).font(.headline).foregroundStyle(.primary)
+                                        Text(place.address).font(.subheadline).foregroundStyle(.secondary)
+                                    }.lineLimit(1)
+                                }
+                            }.disabled(d.routing)
+                            .swipeActions { Button("Remove", role: .destructive) { d.removePlace(place) } }
+                        }
+                        if let selected, d.live.requested && !d.routing {
+                            Button {
+                                d.planLive(to: selected)
+                            } label: {
+                                Label(d.live.recent == nil ? "Waiting for GPS" : "Route to \(selected.title)", systemImage: "location.fill")
+                            }.disabled(d.live.recent == nil)
+                        }
+                        if d.routing { ProgressView("Fetching routes…") }
+                        if let issue = d.searchMessage {
+                            Text(issue).font(.footnote)
+                        }
+                    }
+                }
                 Section {
                     ForEach(London.favourites.indices, id: \.self) { i in
                         let item = London.favourites[i][0]

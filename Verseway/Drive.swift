@@ -39,6 +39,12 @@ final class Drive {
     var unit = Measures(rawValue: UserDefaults.standard.string(forKey: "unit") ?? "metric") ?? .metric
     var demoUnit = Measures(rawValue: UserDefaults.standard.string(forKey: "demoUnit") ?? "imperial") ?? .imperial
     var places: [Place] = []
+    var savedPlaces = LocalShelf.read("saved-places.json", as: [Place].self) ?? []
+    var isSaved: Bool {
+        guard let destination else { return false }
+        return savedPlaces.contains { $0.point == destination.point }
+    }
+    var savedSongs = LocalShelf.read("starred.json", as: [Song].self) ?? []
     var searching = false
     var routing = false
     var searchMessage: String?
