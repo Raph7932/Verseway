@@ -142,7 +142,7 @@ struct BigPlayer: View {
                 .frame(maxWidth: .infinity)
                 .background(Color.white, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
             }.buttonStyle(Press()).accessibilityIdentifier("detour")
-        } else if d.trip.demo {
+        } else if d.trip.simulated {
             Button { d.resetCamera(true); collapse() } label: {
                 Label(d.trip.id == "river" ? "On the river route" : "Show route", systemImage: "map.fill")
                     .font(.headline).frame(maxWidth: .infinity, minHeight: 48)

@@ -13,3 +13,5 @@ if __name__ == "__main__":
     print("Import, playback, deletion and six location checks passed.")
     if "MKLocalSearch public matches" not in values or "MKDirections routes" not in values:
         print("::warning::The public MapKit service probe was inconclusive. See the text report.")
+    else:
+        assert values["Preview without location"] == "true", "Unexpected location request"

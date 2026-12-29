@@ -73,7 +73,8 @@ struct PlanCard: View {
                         }
                         HStack(spacing: 4) {
                             Text("From").foregroundStyle(.secondary)
-                            Text(d.trip.demo ? "Chelsea Bridge" : "My Location").foregroundStyle(Color.roadBlue)
+                            Text(d.trip.demo ? "Chelsea Bridge" : d.trip.previewOrigin ?? "My Location")
+                                .foregroundStyle(Color.roadBlue)
                         }.font(.subheadline).lineLimit(1)
                     }.frame(maxWidth: .infinity, alignment: .leading)
                 }.buttonStyle(Press()).accessibilityIdentifier("changeDestination")
@@ -138,13 +139,14 @@ struct RouteOffer: View {
             }.buttonStyle(Press()).accessibilityIdentifier(route.id + "-preview")
                 .accessibilityAddTraits(current ? .isSelected : [])
             Button { d.go(route) } label: {
-                Text("GO").font(.system(size: compact ? 20 : 23, weight: .bold, design: .rounded))
+                Text(route.previewOrigin == nil ? "GO" : "Play").font(.system(size: compact ? 20 : 23, weight: .bold, design: .rounded))
+                    .lineLimit(1).minimumScaleFactor(0.75)
                     .foregroundStyle(current ? .white : Color(uiColor: UIColor(rgb: 0x149B47)))
                     .frame(width: compact ? 56 : 66, height: compact ? 56 : 66)
                     .background(current ? Color.go : Color.go.opacity(0.16),
                                 in: RoundedRectangle(cornerRadius: compact ? 17 : 21, style: .continuous))
             }
-            .buttonStyle(Press()).accessibilityLabel("Go, \(Copy.songs(plan.count)), \(route.label)")
+            .buttonStyle(Press()).accessibilityLabel("\(route.previewOrigin == nil ? "Go" : "Play preview"), \(Copy.songs(plan.count)), \(route.label)")
             .accessibilityIdentifier(route.id + "-go")
         }
         .padding(.vertical, compact ? 9 : 12).padding(.horizontal, compact ? 12 : 15)

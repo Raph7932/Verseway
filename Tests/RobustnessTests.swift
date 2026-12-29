@@ -2,6 +2,25 @@ import XCTest
 @testable import VersewayCore
 
 final class RobustnessTests: XCTestCase {
+    func testLiveRouteAndChosenStartUseDifferentClocks() {
+        let legs = [Leg(street: "Market Street", points: [.zero, Pin(1150, 0)], seconds: 360, move: .finish, next: "Museum")]
+        let live = Journey(id: "direct", title: "Museum", address: "", label: "", metres: 1150, legs: legs)
+        let rehearsal = Journey(id: "chosen", title: "Museum", address: "", label: "", metres: 1150,
+                                 legs: legs, previewOrigin: "Central Station")
+        XCTAssertFalse(live.simulated)
+        XCTAssertFalse(rehearsal.demo)
+        XCTAssertTrue(rehearsal.simulated)
+        XCTAssertEqual(rehearsal.clockRate(usingClips: true), 10)
+        XCTAssertEqual(rehearsal.clockRate(usingClips: false), 1)
+        XCTAssertEqual(live.clockRate(usingClips: true), 1)
+        XCTAssertEqual(live.clockRate(usingClips: false), 1)
+        let first = Soundtrack().mapping(from: 0, until: 360, rate: 10).slices[0]
+        XCTAssertEqual(first.endpoint(on: rehearsal, units: .metric), "Ends about 690 m into your trip")
+        var log = StreetBook(plays: [])
+        log.recordDemo(rehearsal, song: Song.drive[0], from: 0, to: 73)
+        XCTAssertTrue(log.plays.isEmpty)
+    }
+
     func testRouteDotsDescribeSongEndOrArrival() {
         let home = London.home
         let map = Soundtrack().mapping(from: 0, until: home.duration, rate: 10)

@@ -60,113 +60,218 @@ struct SearchPlaces: View {
     @State private var query = ""
     @State private var selected: Place?
     @State private var confirm = false
+    @State private var choosingStart = false
+    @State private var start: Place?
+    @State private var awaitingFix = false
+    @State private var pendingDestination: Place?
+
+    init(d: Drive) {
+        self.d = d
+        _start = State(initialValue: d.previewStart)
+    }
+
     var body: some View {
         List {
-            if !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                Section("Map results") {
-                    if d.searching || d.routing {
+            if choosingStart {
+                Section {
+                    Button { useCurrentLocation() } label: {
+                        Label("Start from my location", systemImage: "location.fill").foregroundStyle(Color.roadBlue)
+                    }
+                    Button("Cancel start selection") {
+                        pendingDestination = nil
+                        choosingStart = false
+                        query = ""
+                    }
+                } footer: {
+                    Text("Search above for a starting point, or pick a place below. A preview from a chosen place uses Apple Maps without following your location.")
+                }
+            } else {
+                Section {
+                    Button { chooseStart() } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: start == nil ? "location.fill" : "circle.circle.fill")
+                                .frame(width: 24).foregroundStyle(Color.roadBlue)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("From").font(.caption).foregroundStyle(.secondary)
+                                Text(start?.title ?? "My location").font(.headline).foregroundStyle(.primary).lineLimit(1)
+                            }
+                            Spacer()
+                            Text("Change").font(.subheadline.weight(.semibold))
+                        }.foregroundStyle(.primary)
+                    }.disabled(d.routing).accessibilityIdentifier("chooseStart")
+                    if start != nil {
+                        Button("Use my location instead") { useCurrentLocation() }.disabled(d.routing)
+                    }
+                } footer: {
+                    if start != nil { Text("Pick a destination to play a route preview. No GPS or street recording.") }
+                }
+            }
+            if d.routing || d.searching || d.searchMessage != nil || (d.live.issue != nil && start == nil) || awaitingFix {
+                Section {
+                    if d.routing || d.searching {
                         HStack { ProgressView(); Text(d.routing ? "Getting routes…" : "Searching…") }
                     }
-                    if let issue = d.searchMessage {
+                    if let issue = d.searchMessage { Text(issue).font(.subheadline).foregroundStyle(.secondary) }
+                    if let issue = d.live.issue, start == nil, issue != d.searchMessage {
                         Text(issue).font(.subheadline).foregroundStyle(.secondary)
                     }
-                    if let issue = d.live.issue { Text(issue).font(.subheadline).foregroundStyle(.secondary) }
-                    if let selected, d.live.requested && !d.routing {
-                        Button {
-                            d.planLive(to: selected)
-                        } label: {
-                            Label(d.live.recent == nil ? "Waiting for GPS" : "Route to \(selected.title)", systemImage: "location.fill")
-                        }.disabled(d.live.recent == nil)
+                    if awaitingFix, let selected, d.live.requested && !d.routing {
+                        if d.live.recent == nil {
+                            if d.live.issue == nil { HStack { ProgressView(); Text("Waiting for GPS") } }
+                            Button("Choose a start without GPS") { chooseStart(then: selected) }
+                        } else {
+                            Button("Route to \(selected.title)") {
+                                awaitingFix = false
+                                d.planLive(to: selected)
+                            }
+                        }
                     }
-                    ForEach(d.places) { place in
-                        Button { selected = place; confirm = true } label: {
-                            Label {
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text(place.title).font(.body.weight(.medium)).foregroundStyle(.primary)
-                                    if !place.address.isEmpty { Text(place.address).font(.subheadline).foregroundStyle(.secondary) }
-                                }
-                            } icon: { Image(systemName: "mappin.circle.fill").font(.title2).foregroundStyle(Color.rose) }
-                        }.disabled(d.routing)
-                    }
+                }
+            }
+            if !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                Section(choosingStart ? "Starting point" : "Map results") {
+                    ForEach(d.places) { place in placeRow(place, saved: false) }
                 }
             } else {
                 if !d.savedPlaces.isEmpty {
                     Section("Saved places") {
                         ForEach(d.savedPlaces) { place in
-                            Button { selected = place; confirm = true } label: {
-                                HStack(spacing: 10) {
-                                    Image(systemName: place.icon)
-                                        .foregroundStyle(.white).frame(width: 38, height: 38)
-                                        .background(Color.roadBlue, in: Circle())
-                                    VStack(alignment: .leading) {
-                                        Text(place.title).font(.headline).foregroundStyle(.primary)
-                                        Text(place.address).font(.subheadline).foregroundStyle(.secondary)
-                                    }.lineLimit(1)
-                                }
-                            }.disabled(d.routing)
-                            .swipeActions { Button("Remove", role: .destructive) { d.removePlace(place) } }
-                        }
-                        if let selected, d.live.requested && !d.routing {
-                            Button {
-                                d.planLive(to: selected)
-                            } label: {
-                                Label(d.live.recent == nil ? "Waiting for GPS" : "Route to \(selected.title)", systemImage: "location.fill")
-                            }.disabled(d.live.recent == nil)
-                        }
-                        if d.routing { ProgressView("Fetching routes…") }
-                        if let issue = d.searchMessage {
-                            Text(issue).font(.footnote)
+                            placeRow(place, saved: true)
+                                .swipeActions { Button("Remove", role: .destructive) { d.removePlace(place) } }
                         }
                     }
                 }
-                Section {
-                    ForEach(London.favourites.indices, id: \.self) { i in
-                        let item = London.favourites[i][0]
-                        Button { d.chooseDemo(i) } label: {
-                            HStack(spacing: 10) {
-                                PlaceSymbol(n: i, size: 38)
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text(item.title).font(.headline)
-                                    Text(item.address).font(.subheadline).foregroundStyle(.secondary)
-                                }
-                                Spacer()
-                                Text(Copy.songs(d.forRoute(item).count)).font(.subheadline.weight(.semibold))
-                            }.foregroundStyle(.primary)
+                if choosingStart {
+                    Section("Example starting points") {
+                        placeRow(.townHall, saved: false)
+                        placeRow(.operaHouse, saved: false)
+                    }
+                } else if let start {
+                    Section("Example destination") {
+                        placeRow(start.point == Place.operaHouse.point ? .townHall : .operaHouse, saved: false)
+                    }
+                } else {
+                    demoSection
+                    Section {
+                        Button { d.planLive(to: .operaHouse, from: .townHall) } label: {
+                            Label("Preview Sydney Opera House", systemImage: "play.circle.fill")
+                                .foregroundStyle(Color.roadBlue)
+                        }.accessibilityIdentifier("sydneyPreview").disabled(d.routing)
+                    } header: { Text("Try Apple Maps") }
+                    footer: { Text("Preview routes from Sydney Town Hall without sharing your location. Internet required.") }
+                    Section {
+                        Button { d.live.request() } label: {
+                            Label(d.live.recent == nil ? "Search near my location" : "Using your current location", systemImage: "location.fill")
+                                .foregroundStyle(Color.roadBlue)
                         }
-                    }
-                } header: { Text("London demo") }
-                footer: { Text("Try a simulated drive without sharing your location. The built-in music runs on a 10× route clock.") }
-                Section {
-                    Button {
-                        d.live.request()
-                    } label: {
-                        Label(d.live.recent == nil ? "Search near my location" : "Using your current location", systemImage: "location.fill")
-                            .foregroundStyle(Color.roadBlue)
-                    }
-                    if d.live.requested && d.live.recent == nil && d.live.issue == nil {
-                        HStack { ProgressView(); Text("Waiting for a GPS fix") }
-                    }
-                    if let issue = d.live.issue { Text(issue).font(.footnote) }
-                } header: { Text("Your trip") }
-                footer: { Text("Type a real address above. Searches and driving routes use Apple Maps. Location is needed for the starting point. Plan while parked.") }
+                        if !awaitingFix && d.live.requested && d.live.recent == nil && d.live.issue == nil {
+                            HStack { ProgressView(); Text("Waiting for a GPS fix") }
+                        }
+                    } header: { Text("Your trip") }
+                    footer: { Text("Type an address above. Searches and driving routes use Apple Maps. Plan while parked.") }
+                }
                 Section {
                     NavigationLink { Preferences(d: d) } label: { Label("Settings", systemImage: "gearshape") }
                 }
             }
         }
-        .navigationTitle("Where to?")
-        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search Maps")
-        .task(id: query) { selected = nil; await d.find(query) }
+        .navigationTitle(choosingStart ? "Start from" : "Where to?")
+        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always),
+                    prompt: choosingStart ? "Search for a starting point" : "Search Maps")
+        .task(id: query) {
+            if !d.routing { await d.find(query, near: choosingStart ? nil : start) }
+        }
+        .onChange(of: d.live.location?.timestamp) { _, _ in
+            if awaitingFix, let selected, !d.routing, d.live.recent != nil, !choosingStart, start == nil {
+                awaitingFix = false
+                d.planLive(to: selected)
+            }
+        }
         .onDisappear { d.closeSearch() }
         .confirmationDialog("Plan a trip to \(selected?.title ?? "this destination")?", isPresented: $confirm,
                             titleVisibility: .visible) {
             Button("Get routes from my location") {
                 guard let selected else { return }
+                awaitingFix = d.live.recent == nil
                 d.planLive(to: selected)
             }
+            Button("Preview from another place") { chooseStart(then: selected) }
             Button("Cancel", role: .cancel) { selected = nil }
         } message: {
             Text("Verseway is a foreground music companion. Use Maps for navigation and set up the trip while parked.")
+        }
+    }
+
+    var demoSection: some View {
+        Section {
+            ForEach(London.favourites.indices, id: \.self) { i in
+                let item = London.favourites[i][0]
+                Button { d.chooseDemo(i) } label: {
+                    HStack(spacing: 10) {
+                        PlaceSymbol(n: i, size: 38)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(item.title).font(.headline)
+                            Text(item.address).font(.subheadline).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Text(Copy.songs(d.forRoute(item).count)).font(.subheadline.weight(.semibold))
+                    }.foregroundStyle(.primary)
+                }
+            }
+        } header: { Text("London demo") }
+        footer: { Text("Try the offline drive without sharing your location. The built-in music runs on a 10× route clock.") }
+    }
+
+    func placeRow(_ place: Place, saved: Bool) -> some View {
+        Button { pick(place) } label: {
+            HStack(spacing: 11) {
+                Image(systemName: saved ? place.icon : "mappin.circle.fill").font(.title2)
+                    .foregroundStyle(saved ? Color.roadBlue : Color.rose).frame(width: 33)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(place.title).font(.body.weight(.medium)).foregroundStyle(.primary)
+                    if !place.address.isEmpty { Text(place.address).font(.subheadline).foregroundStyle(.secondary) }
+                }.lineLimit(2)
+            }.foregroundStyle(.primary)
+        }.disabled(d.routing)
+    }
+
+    func chooseStart(then place: Place? = nil) {
+        choosingStart = true
+        pendingDestination = place
+        selected = nil
+        awaitingFix = false
+        if d.trip.simulated { d.live.stop() }
+        query = ""
+        d.searchMessage = nil
+    }
+
+    func useCurrentLocation() {
+        start = nil
+        choosingStart = false
+        query = ""
+        awaitingFix = false
+        if let pending = pendingDestination {
+            pendingDestination = nil
+            selected = pending
+            confirm = true
+        }
+    }
+
+    func pick(_ place: Place) {
+        awaitingFix = false
+        if choosingStart {
+            choosingStart = false
+            start = place
+            query = ""
+            if let pending = pendingDestination {
+                pendingDestination = nil
+                d.planLive(to: pending, from: place)
+            }
+        } else if let start {
+            d.planLive(to: place, from: start)
+        } else {
+            selected = place
+            confirm = true
         }
     }
 }
@@ -216,7 +321,10 @@ struct RouteDetails: View {
             Section {
                 LabeledContent("Destination", value: d.trip.title)
                 LabeledContent("Remaining", value: "\(Copy.minutes(d.timeLeft)) min · \(Copy.songs(d.timeline.count))")
-                if let destination = d.destination, !d.trip.demo {
+                if let origin = d.trip.previewOrigin {
+                    LabeledContent("Preview from", value: origin)
+                }
+                if let destination = d.destination, !d.trip.simulated {
                     Button { d.live.openDirections(destination) } label: { Label("Open in Apple Maps", systemImage: "arrow.up.right.square") }
                     if d.page == .trip {
                         Button { d.askForAlternative(replace: true) } label: {
@@ -230,8 +338,12 @@ struct RouteDetails: View {
                     }
                 }
             } footer: {
-                Text(d.trip.demo ? "This is a simulated drive. The roads and speed display are for the demo." :
-                    "Use a dedicated navigation app for driving. The route here is an estimate with no traffic refresh or automatic rerouting. Switching apps pauses Verseway.")
+                if d.trip.previewOrigin != nil {
+                    Text("This preview follows a route from a place you chose. It does not use GPS or record street history.")
+                } else {
+                    Text(d.trip.demo ? "This is a simulated drive. The roads and speed display are for the demo." :
+                        "Use a dedicated navigation app for driving. The route here is an estimate with no traffic refresh or automatic rerouting. Switching apps pauses Verseway.")
+                }
             }
             Section {
                 ForEach(d.timeline.slices.prefix(12)) { item in

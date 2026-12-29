@@ -26,23 +26,21 @@ extension Drive {
                 result("Temporary import removed: \(library.files.isEmpty)")
             } else { result("Local file import did not finish") }
         } else { result("Missing original audio") }
-        let townHall = CLLocation(latitude: -33.87312, longitude: 151.20634)
-        let opera = Place(name: "Sydney Opera House", address: "Bennelong Point",
-                          point: Pin(CLLocationCoordinate2D(latitude: -33.85709, longitude: 151.21526)))
-        result("Injected position checks: " + positionProbe(from: Pin(townHall.coordinate), to: opera.point))
+        let townHall = Place.townHall
+        let opera = Place.operaHouse
+        result("Injected position checks: " + positionProbe(from: townHall.point, to: opera.point))
         do {
-            live.location = townHall
-            let matches = try await live.find("Sydney Opera House, Sydney NSW, Australia")
+            let matches = try await live.find("Sydney Opera House, Sydney NSW, Australia", near: townHall)
             result("MKLocalSearch public matches: \(matches.count)")
         } catch { result("MKLocalSearch unavailable: \(error.localizedDescription)") }
         do {
-            live.location = CLLocation(latitude: townHall.coordinate.latitude, longitude: townHall.coordinate.longitude)
-            let routes = try await live.routes(to: opera)
+            let routes = try await live.routes(to: opera, from: townHall)
             choices = routes
             destination = opera
+            previewStart = townHall
             preview(routes[0])
             result("MKDirections routes: \(routes.count), metres: \(Int(trip.metres)), cues: \(trip.cues.count)")
-            result("No personal location or music library permissions requested.")
+            result("Preview without location: \(trip.simulated && !trip.demo && !live.requested && live.location == nil)")
         } catch { result("MKDirections unavailable: \(error.localizedDescription)") }
         try? (lines.joined(separator: "\n") + "\n").write(to: report, atomically: true, encoding: .utf8)
     }
@@ -268,7 +266,7 @@ extension Drive {
     func expand() {
         if page == .trip {
             expanded = true
-            if !trip.demo { askForAlternative() }
+            if !trip.simulated { askForAlternative() }
         } else { panel = .queue }
     }
 
@@ -283,7 +281,7 @@ extension Drive {
     func closeStreets() {
         currentMemory = nil
         page = previousPage
-        if !trip.demo && page == .plan { live.request() }
+        if !trip.simulated && page == .plan { live.request() }
         resetCamera()
     }
     func toggleBook(_ liveMode: Bool) {
@@ -343,7 +341,7 @@ extension Drive {
         UserDefaults.standard.set(value.rawValue, forKey: isDemo ? "demoUnit" : "unit")
     }
 
-    func find(_ query: String) async {
+    func find(_ query: String, near origin: Place? = nil) async {
         let clean = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard clean.count > 1 else {
             live.stopSearch()
@@ -357,7 +355,7 @@ extension Drive {
         do {
             try await Task.sleep(for: .milliseconds(390))
             try Task.checkCancellation()
-            let results = try await live.find(clean)
+            let results = try await live.find(clean, near: origin)
             try Task.checkCancellation()
             places = results
             if results.isEmpty { searchMessage = "No matching places. Add a suburb or city." }
@@ -369,9 +367,9 @@ extension Drive {
         searching = false
     }
 
-    func planLive(to place: Place) {
+    func planLive(to place: Place, from origin: Place? = nil) {
         guard !routing else { return }
-        if live.recent == nil {
+        if origin == nil && live.recent == nil {
             live.request()
             searchMessage = live.issue
             return
@@ -382,10 +380,12 @@ extension Drive {
         routeTask = Task { [weak self] in
             guard let self else { return }
             do {
-                let routes = try await live.routes(to: place)
+                let routes = try await live.routes(to: place, from: origin)
                 try Task.checkCancellation()
                 choices = routes
                 destination = place
+                previewStart = origin
+                if origin != nil { live.stop() }
                 panel = nil
                 preview(routes[0])
             } catch {
@@ -409,11 +409,11 @@ extension Drive {
         stopRequests()
         searchMessage = nil
         places = []
-        if trip.demo { live.stop() }
+        if trip.simulated { live.stop() }
     }
 
     func updatePosition(_ fix: CLLocation) {
-        guard page == .trip, !trip.demo else { return }
+        guard page == .trip, !trip.simulated else { return }
         let p = Pin(fix.coordinate)
         let condition = tracker.accept(p, accuracy: fix.horizontalAccuracy, age: -fix.timestamp.timeIntervalSinceNow, on: trip)
         switch condition {
@@ -459,7 +459,7 @@ extension Drive {
         return music.mapping(from: from, until: longerRoute.duration, rate: rate).count - timeline.count
     }
     func askForAlternative(replace: Bool = false) {
-        guard !trip.demo, let destination, !routing else { return }
+        guard !trip.simulated, let destination, !routing else { return }
         let elapsedSinceRequest = Date().timeIntervalSince(lastRequest)
         if !replace && elapsedSinceRequest < 20 {
             if alternative == nil {

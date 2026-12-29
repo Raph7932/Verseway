@@ -128,7 +128,7 @@ struct Lens {
         glass.memories = d.page == .streets ? d.history : []
         glass.selectedID = d.currentMemory
         glass.following = d.page == .trip && !d.manual && !d.overview
-        glass.actual = !d.demo && d.page == .trip ? d.live.location.map { Pin($0.coordinate) } : nil
+        glass.actual = !d.trip.simulated && d.page == .trip ? d.live.location.map { Pin($0.coordinate) } : nil
         glass.outside = d.offRoute
         let newKey = "\(d.page)-\(d.trip.id)-\(d.recenterID)-\(d.overview)-\(d.demo)-\(d.currentMemory?.uuidString ?? "")"
         if newKey != key {

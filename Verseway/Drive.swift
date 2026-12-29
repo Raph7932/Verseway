@@ -50,6 +50,7 @@ final class Drive {
     var routing = false
     var searchMessage: String?
     var destination: Place?
+    var previewStart: Place?
     var alternative: Journey?
     var alternativeMessage: String?
     var locationMessage: String?
@@ -107,7 +108,7 @@ final class Drive {
     var measure: Measures { demo ? demoUnit : unit }
     var history: [StreetPlay] { liveHistory ? realBook.plays : demoBook.plays }
     var selectedMemory: StreetPlay? { history.first(where: { $0.id == currentMemory }) }
-    var rate: Double { trip.demo && music.isSample ? 10 : 1 }
+    var rate: Double { trip.clockRate(usingClips: music.isSample) }
     var timeLeft: Double { max(0, trip.duration - elapsed) }
     var projecting: Bool { page == .trip || page == .plan }
     var song: Song { music.current }
@@ -117,12 +118,12 @@ final class Drive {
     var timeline: SongMap { forRoute(trip) }
     var activeCue: Cue {
         let now = trip.cueIndex(at: elapsed)
-        if now > 0 && elapsed - trip.cues[now - 1].time < (trip.demo ? 7 : 0) {
+        if now > 0 && elapsed - trip.cues[now - 1].time < (trip.simulated ? rate * 0.7 : 0) {
             return trip.cues[now - 1]
         }
         return trip.cues[now]
     }
-    var turnIsNow: Bool { activeCue.time - elapsed <= (trip.demo ? 5 : 2) }
+    var turnIsNow: Bool { activeCue.time - elapsed <= (rate == 10 ? 5 : 2) }
     var chorusTime: Double? { choruses[song.id] ?? song.refrain }
     var refrain: Bool {
         guard playing, !offRoute, locationMessage == nil, !player.waiting else { return false }
@@ -139,6 +140,9 @@ final class Drive {
     }
     var arrivalClock: String {
         if trip.demo { return Copy.clock((17 * 60 + 20) + trip.duration / 60) }
+        if trip.simulated && page == .trip {
+            return lastTripStart.addingTimeInterval(trip.duration).formatted(date: .omitted, time: .shortened)
+        }
         let date = page == .arrived ? lastTripStart : Date().addingTimeInterval(timeLeft)
         return date.formatted(date: .omitted, time: .shortened)
     }
@@ -155,7 +159,7 @@ final class Drive {
 
     func forRoute(_ item: Journey) -> SongMap {
         let pos = page == .trip && item.id == trip.id ? elapsed : 0
-        return music.mapping(from: pos, until: item.duration, rate: item.demo && music.isSample ? 10 : 1)
+        return music.mapping(from: pos, until: item.duration, rate: item.clockRate(usingClips: music.isSample))
     }
 
     func toast(_ text: String) {
@@ -177,6 +181,7 @@ final class Drive {
         stopRequests()
         live.stop()
         destination = nil
+        previewStart = nil
         panel = nil
         choices = London.favourites[place.clamped(0, 2)]
         preview(choices[0])
@@ -194,6 +199,7 @@ final class Drive {
         stopRequests()
         live.stop()
         destination = nil
+        previewStart = nil
         elapsed = 0
         choices = London.favourites[0]
         trip = choices[0]
@@ -204,7 +210,7 @@ final class Drive {
     }
 
     func go(_ item: Journey) {
-        if !item.demo && live.recent == nil {
+        if !item.simulated && live.recent == nil {
             live.request()
             error = "Wait for a fresh GPS fix, then start the trip. Plan your drive while parked."
             return
@@ -229,7 +235,7 @@ final class Drive {
         resetCamera()
         markChange()
         if !playing { play() }
-        if !item.demo { live.request() }
+        if !item.simulated { live.request() }
         UIApplication.shared.isIdleTimerDisabled = true
     }
 
@@ -257,7 +263,11 @@ final class Drive {
         expanded = false
         staying = false
         songEnded = false
-        lastTripStart = Date()
+        if trip.simulated {
+            lastTripStart = lastTripStart.addingTimeInterval(trip.duration)
+        } else {
+            lastTripStart = Date()
+        }
         stopRequests()
         saveHistory()
         live.stop()
@@ -279,7 +289,7 @@ final class Drive {
             music.offset = time
         }
         if page != .trip { return }
-        if trip.demo {
+        if trip.simulated {
             guard !pausedTour else { return }
             let previous = elapsed
             elapsed = min(trip.duration, elapsed + dt * rate)
@@ -294,7 +304,7 @@ final class Drive {
         announceIfNeeded()
     }
     func toggleTour() {
-        guard page == .trip, trip.demo else { return }
+        guard page == .trip, trip.simulated else { return }
         if pausedTour {
             pausedTour = false
             lastTick = Date()
@@ -307,7 +317,7 @@ final class Drive {
     }
     func background() {
         backgrounded = true
-        if page == .trip && trip.demo && !pausedTour { toggleTour() }
+        if page == .trip && trip.simulated && !pausedTour { toggleTour() }
         else if playing { pause() }
         narrator.stopSpeaking(at: .immediate)
         saveHistory()
@@ -318,7 +328,7 @@ final class Drive {
     func foreground() {
         backgrounded = false
         lastTick = Date()
-        if (!trip.demo && (page == .trip || page == .plan)) || (panel == .search && resumeLocation) { live.request() }
+        if (!trip.simulated && (page == .trip || page == .plan)) || (panel == .search && resumeLocation) { live.request() }
         resumeLocation = false
         UIApplication.shared.isIdleTimerDisabled = page == .trip
     }
@@ -327,7 +337,7 @@ final class Drive {
         guard guidance, !offRoute, locationMessage == nil else { return }
         let cue = trip.cue(at: elapsed)
         let idx = trip.cueIndex(at: elapsed)
-        guard lastCue != idx, cue.time - elapsed <= (trip.demo ? 44 : 11) else { return }
+        guard lastCue != idx, cue.time - elapsed <= (rate == 10 ? 44 : 11) else { return }
         lastCue = idx
         let text: String
         if let instruction = cue.instruction { text = instruction }

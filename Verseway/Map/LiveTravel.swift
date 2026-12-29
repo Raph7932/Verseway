@@ -15,6 +15,14 @@ struct Place: Identifiable, Codable {
     let title: String
     let address: String
     let point: Pin
+    static var townHall: Place {
+        Place(name: "Sydney Town Hall", address: "George Street, Sydney",
+              point: Pin(CLLocationCoordinate2D(latitude: -33.87312, longitude: 151.20634)))
+    }
+    static var operaHouse: Place {
+        Place(name: "Sydney Opera House", address: "Bennelong Point, Sydney",
+              point: Pin(CLLocationCoordinate2D(latitude: -33.85709, longitude: 151.21526)))
+    }
     init(_ item: MKMapItem) {
         title = item.name ?? "Destination"
         address = [item.placemark.thoroughfare, item.placemark.locality, item.placemark.administrativeArea]
@@ -168,13 +176,13 @@ final class LiveTravel: NSObject, CLLocationManagerDelegate {
         }
     }
 
-    func find(_ text: String) async throws -> [Place] {
+    func find(_ text: String, near origin: Place? = nil) async throws -> [Place] {
         stopSearch()
         let query = MKLocalSearch.Request()
         query.naturalLanguageQuery = text
         query.resultTypes = [.pointOfInterest, .address]
-        if let here = recent {
-            query.region = MKCoordinateRegion(center: here.coordinate, latitudinalMeters: 46000, longitudinalMeters: 46000)
+        if let here = origin?.point.coordinate ?? recent?.coordinate {
+            query.region = MKCoordinateRegion(center: here, latitudinalMeters: 46000, longitudinalMeters: 46000)
         }
         let task = MKLocalSearch(request: query)
         search = task
@@ -184,11 +192,11 @@ final class LiveTravel: NSObject, CLLocationManagerDelegate {
         return Array(result.mapItems.prefix(20)).map(Place.init)
     }
 
-    func routes(to place: Place) async throws -> [Journey] {
-        guard let here = recent else { throw LiveError.noPosition }
+    func routes(to place: Place, from origin: Place? = nil) async throws -> [Journey] {
+        guard let here = origin?.point.coordinate ?? recent?.coordinate else { throw LiveError.noPosition }
         cancelRoute()
         let request = MKDirections.Request()
-        request.source = MKMapItem(placemark: MKPlacemark(coordinate: here.coordinate))
+        request.source = MKMapItem(placemark: MKPlacemark(coordinate: here))
         request.destination = place.item
         request.transportType = .automobile
         request.requestsAlternateRoutes = true
@@ -203,12 +211,12 @@ final class LiveTravel: NSObject, CLLocationManagerDelegate {
         guard !usable.isEmpty else { throw LiveError.noRoute }
         return usable.prefix(3).enumerated().map { i, route in
             let label = i == 0 ? "fastest" : (route.name.isEmpty ? "alternate" : route.name)
-            return Self.convert(route, to: place, label: label)
+            return Self.convert(route, to: place, label: label, previewOrigin: origin?.title)
         }
     }
 
     /// MapKit provides route-wide time. Allocate time by step length, preserving the route total.
-    private static func convert(_ route: MKRoute, to place: Place, label: String) -> Journey {
+    private static func convert(_ route: MKRoute, to place: Place, label: String, previewOrigin: String?) -> Journey {
         func points(_ line: MKPolyline) -> [Pin] {
             let p = line.points()
             return (0..<line.pointCount).map { Pin(p[$0]) }
@@ -231,7 +239,7 @@ final class LiveTravel: NSObject, CLLocationManagerDelegate {
                         move: .finish, next: place.title, instruction: "Continue to \(place.title)")]
         }
         return Journey(id: UUID().uuidString, title: place.title, address: place.address, label: label,
-                       metres: route.distance, legs: legs)
+                       metres: route.distance, legs: legs, previewOrigin: previewOrigin)
     }
 
     func openDirections(_ place: Place) {

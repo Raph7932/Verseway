@@ -167,17 +167,22 @@ struct Journey: Identifiable, Sendable {
     let duration: Double
     let cues: [Cue]
     let demo: Bool
+    /// Only an explicit starting place enables rehearsal on a MapKit route.
+    let previewOrigin: String?
+    var simulated: Bool { demo || previewOrigin != nil }
+    func clockRate(usingClips: Bool) -> Double { simulated && usingClips ? 10 : 1 }
     let splitTime: Double?
     var start: Pin { line.vertices[0] }
     var finish: Pin { line.vertices.last ?? start }
 
     init(id: String, title: String, address: String, label: String, metres: Double,
-         legs: [Leg], demo: Bool = false, splitTime: Double? = nil) {
+         legs: [Leg], demo: Bool = false, splitTime: Double? = nil, previewOrigin: String? = nil) {
         self.id = id
         self.title = title
         self.address = address
         self.label = label
         self.demo = demo
+        self.previewOrigin = previewOrigin
         self.splitTime = splitTime
         var pts: [Pin] = []
         var distance = 0.0, seconds = 0.0

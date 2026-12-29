@@ -17,8 +17,7 @@ xcrun simctl status_bar "$phone" override --time '17:20' --dataNetwork wifi --wi
 bash Scripts/tour.sh "$phone" "$app" "$PWD/output/Verseway-tour.mov"
 xcrun simctl ui "$phone" appearance dark
 xcrun simctl launch --terminate-running-process "$phone" app.verseway.ios -visualCheck -AppleLanguages '(en)' -AppleLocale en_AU
-sleep 5
-xcrun simctl io "$phone" screenshot output/Dark.png
+bash Scripts/screenshot.sh "$phone" output/Dark.png
 xcrun simctl ui "$phone" appearance light
 xcrun simctl launch --terminate-running-process "$phone" app.verseway.ios -sampleTrip -AppleLanguages '(en)' -AppleLocale en_AU
 sandbox=$(xcrun simctl get_app_container "$phone" app.verseway.ios data)
@@ -29,8 +28,7 @@ done
 if test -s "$sandbox/Documents/Probe.txt"; then
   cat "$sandbox/Documents/Probe.txt"
   cp "$sandbox/Documents/Probe.txt" output/
-  sleep 4
-  xcrun simctl io "$phone" screenshot output/Sample.png
+  bash Scripts/screenshot.sh "$phone" output/Sample.png
   python3 Scripts/check_probe.py output/Probe.txt
 else
   echo "No probe report"

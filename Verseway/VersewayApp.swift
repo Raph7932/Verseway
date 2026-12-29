@@ -157,9 +157,10 @@ struct Dashboard: View {
             } else if d.page != .arrived {
                 Button { d.panel = .search } label: {
                     HStack(spacing: 7) {
-                        Image(systemName: d.demo ? "car.fill" : "location.fill")
+                        Image(systemName: d.demo ? "car.fill" : d.trip.simulated ? "play.fill" : "location.fill")
                             .foregroundStyle(d.demo ? Color.rose : Color.roadBlue)
-                        Text(d.demo ? (d.rate == 10 ? "London demo · 10×" : "London demo") : "My location")
+                        Text(d.demo ? (d.rate == 10 ? "London demo · 10×" : "London demo") :
+                            d.trip.simulated ? "Route preview · \(Int(d.rate))×" : "My location")
                         Image(systemName: "chevron.down").font(.system(size: 11, weight: .bold)).foregroundStyle(.secondary)
                     }.font(.subheadline.weight(.semibold)).padding(.horizontal, 14).frame(height: 41)
                         .floatSurface(24)
@@ -204,19 +205,19 @@ struct Dashboard: View {
                                 .font(.subheadline.bold()).foregroundStyle(Color.roadBlue)
                                 .padding(.horizontal, 14).frame(height: 44).floatSurface(22)
                         }.buttonStyle(Press()).accessibilityIdentifier("recenter")
-                    } else if !d.offRoute {
+                    } else if !d.offRoute && d.trip.previewOrigin == nil {
                         SpeedBadge(d: d)
                     }
                     Spacer(minLength: 6)
-                    if d.trip.demo {
+                    if d.trip.simulated {
                         Button { d.toggleTour() } label: {
                             HStack(spacing: 5) {
                                 Image(systemName: d.pausedTour ? "play.fill" : "pause.fill")
                                     .font(.system(size: 10, weight: .bold)).foregroundStyle(Color.rose)
-                                Text(d.pausedTour ? "Resume" : "Demo \(Int(d.rate))×")
+                                Text(d.pausedTour ? "Resume" : "\(d.trip.demo ? "Demo" : "Preview") \(Int(d.rate))×")
                                     .font(.caption.weight(.semibold))
                             }.padding(.horizontal, 12).frame(height: 37).floatSurface(19)
-                        }.buttonStyle(Press()).accessibilityLabel(d.pausedTour ? "Resume demo" : "Pause demo")
+                        }.buttonStyle(Press()).accessibilityLabel(d.pausedTour ? "Resume preview" : "Pause preview")
                     } else {
                         ControlIcon(symbol: "map.fill", label: "Route options", tint: .roadBlue) { d.panel = .route }
                             .floatSurface(24)

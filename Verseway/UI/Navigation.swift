@@ -224,7 +224,7 @@ struct Arrival: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 13) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(d.trip.title == "Home" ? "You are home" : "You’ve arrived")
+                Text(d.trip.previewOrigin != nil ? "Preview complete" : d.trip.title == "Home" ? "You are home" : "You’ve arrived")
                     .font(.title.bold()).tracking(-0.8)
                 Text("\(d.trip.address.isEmpty ? d.trip.title : d.trip.address), \(d.arrivalClock)")
                     .font(.body).foregroundStyle(.secondary).lineLimit(2)

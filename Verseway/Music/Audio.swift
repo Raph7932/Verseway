@@ -58,12 +58,22 @@ enum LocalShelf {
 final class Covers {
     static let shared = Covers()
     private let cache = NSCache<NSString, UIImage>()
+    private var missing: Set<String> = []
     private var swatches: [String: Int] = [:]
     private let atlas = Assets.image("Covers")?.cgImage
     private var items: [UInt64: MPMediaItem] = [:]
     private init() { cache.countLimit = 120 }
 
-    func register(_ item: MPMediaItem) { items[item.persistentID] = item }
+    func register(_ item: MPMediaItem) {
+        items[item.persistentID] = item
+        let key = "library-\(item.persistentID)"
+        if missing.remove(key) != nil { swatches[key] = nil }
+    }
+    func forget(_ song: Song) {
+        cache.removeObject(forKey: song.id as NSString)
+        missing.remove(song.id)
+        swatches[song.id] = nil
+    }
     func swatch(_ song: Song) -> Int? {
         if let code = swatches[song.id] { return code < 0 ? nil : code }
         guard let raster = image(song)?.cgImage else {
@@ -94,6 +104,8 @@ final class Covers {
     func image(_ song: Song) -> UIImage? {
         let key = song.id as NSString
         if let cover = cache.object(forKey: key) { return cover }
+        // Files without embedded artwork are common. Avoid opening the same missing JPEG every frame.
+        if missing.contains(song.id) { return nil }
         var result: UIImage?
         if song.asset != nil, let atlas {
             let column = song.hue % 3, row = song.hue / 3
@@ -106,6 +118,7 @@ final class Covers {
             result = UIImage(contentsOfFile: url.path)
         }
         if let result { cache.setObject(result, forKey: key) }
+        else { missing.insert(song.id) }
         return result
     }
 }
@@ -167,6 +180,7 @@ final class MusicLibrary {
     }
 
     func add(_ urls: [URL]) async -> [Song] {
+        guard !loading else { return [] }
         loading = true
         problem = nil
         defer { loading = false }
@@ -201,7 +215,11 @@ final class MusicLibrary {
                                 artist: artist ?? "On this device", duration: duration, hue: files.count % 5, file: name)
                 files.append(song)
                 success.append(song)
-            } catch { continue }
+            } catch {
+                // Only the newly generated destination belongs to Verseway. Leave the source untouched.
+                try? FileManager.default.removeItem(at: destination)
+                continue
+            }
         }
         if success.count < urls.count {
             problem = "Imported \(success.count) of \(urls.count). Use playable, unprotected audio files from Files."
@@ -215,6 +233,7 @@ final class MusicLibrary {
               UUID(uuidString: song.id) != nil else { return }
         if FileManager.default.fileExists(atPath: url.path) { try FileManager.default.removeItem(at: url) }
         if let image = LocalShelf.file(name + ".jpg") { try? FileManager.default.removeItem(at: image) }
+        Covers.shared.forget(song)
         files.removeAll { $0.id == song.id }
         if !LocalShelf.save(files, "imports.json") { problem = "Couldn’t update the saved list." }
     }

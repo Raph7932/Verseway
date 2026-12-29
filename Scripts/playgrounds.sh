@@ -3,6 +3,7 @@ set -euo pipefail
 base="$RUNNER_TEMP/Verseway-package"
 out="$PWD/output"
 verify="$PWD/Scripts/check_probe.py"
+capture="$PWD/Scripts/screenshot.sh"
 mkdir -p "$base" "$out"
 python3 Scripts/package.py --out "$base"
 unzip -q "$base/Verseway-iPad.zip" -d "$base"
@@ -43,6 +44,7 @@ xcrun simctl bootstatus "$tablet" -b
 product=$(find "$base/derived/Build/Products/Debug-iphonesimulator" -maxdepth 1 -name '*.app' -print -quit)
 bundle=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$product/Info.plist")
 xcrun simctl install "$tablet" "$product"
+xcrun simctl status_bar "$tablet" override --time '17:20' --dataNetwork wifi --wifiBars 3 --batteryState charged --batteryLevel 100 || true
 xcrun simctl launch "$tablet" "$bundle" -sampleTrip -AppleLanguages '(en)' -AppleLocale en_AU -guidance NO
 sandbox=$(xcrun simctl get_app_container "$tablet" "$bundle" data)
 for n in $(seq 1 60); do
@@ -52,7 +54,7 @@ done
 test -s "$sandbox/Documents/Probe.txt"
 cp "$sandbox/Documents/Probe.txt" "$out/iPad-Playground-Check.txt"
 cat "$out/iPad-Playground-Check.txt"
+bash "$capture" "$tablet" "$out/iPad-MapKit.png"
 xcrun simctl launch --terminate-running-process "$tablet" "$bundle" -visualCheck -AppleLanguages '(en)' -AppleLocale en_AU
-sleep 6
-xcrun simctl io "$tablet" screenshot "$out/iPad-Playground.png"
+bash "$capture" "$tablet" "$out/iPad-Playground.png"
 python3 "$verify" "$out/iPad-Playground-Check.txt"
