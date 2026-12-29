@@ -97,8 +97,15 @@ struct SearchPlaces: View {
                             }
                             Spacer()
                             Text("Change").font(.subheadline.weight(.semibold))
-                        }.foregroundStyle(.primary)
-                    }.buttonStyle(.plain).disabled(d.routing).accessibilityIdentifier("chooseStart")
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .contentShape(Rectangle())
+                        .foregroundStyle(.primary)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(d.routing)
+                    .accessibilityLabel("Change starting point, " + (start?.title ?? "My location"))
+                    .accessibilityIdentifier("chooseStart")
                     if start != nil {
                         Button("Use my location instead") { useCurrentLocation() }.disabled(d.routing)
                     }
@@ -215,7 +222,10 @@ struct SearchPlaces: View {
                         }
                         Spacer()
                         Text(Copy.songs(d.forRoute(item).count)).font(.subheadline.weight(.semibold))
-                    }.foregroundStyle(.primary)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .contentShape(Rectangle())
+                    .foregroundStyle(.primary)
                 }.buttonStyle(.plain)
             }
         } header: { Text("London demo") }
@@ -231,7 +241,10 @@ struct SearchPlaces: View {
                     Text(place.title).font(.body.weight(.medium)).foregroundStyle(.primary)
                     if !place.address.isEmpty { Text(place.address).font(.subheadline).foregroundStyle(.secondary) }
                 }.lineLimit(2)
-            }.foregroundStyle(.primary)
+            }
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .contentShape(Rectangle())
+            .foregroundStyle(.primary)
         }.buttonStyle(.plain).disabled(d.routing).accessibilityIdentifier("place-" + place.title)
     }
 
