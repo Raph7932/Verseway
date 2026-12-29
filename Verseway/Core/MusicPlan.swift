@@ -31,6 +31,18 @@ struct Slice: Identifiable, Equatable {
     let to: Double
     var middle: Double { (from + to) / 2 }
     let secondsLeftAtEnd: Double
+
+    func endpoint(on trip: Journey, units: Measures) -> String {
+        if to >= trip.duration - 0.001 {
+            if secondsLeftAtEnd < 0.1 { return "Ends at \(trip.title)" }
+            return Copy.remaining(secondsLeftAtEnd) + " at \(trip.title)"
+        }
+        if trip.demo {
+            return "Ends on \(trip.cue(at: max(0, to - 0.01)).street)"
+        }
+        let distance = units.distance(trip.metres * trip.fraction(at: to))
+        return "Ends about \(distance) into your trip"
+    }
 }
 
 struct SongMap {
@@ -86,11 +98,13 @@ struct Soundtrack {
     var shuffled = false
     private var original = Song.drive
     var current: Song { songs[index] }
-    var isSample: Bool { current.asset != nil }
+    /// Mixed favourites must never accelerate a personal recording or change speed mid-trip.
+    private(set) var isSample = true
 
     mutating func load(_ items: [Song], startingAt index: Int = 0) {
         let valid = items.filter(\.valid)
         guard !valid.isEmpty else { return }
+        isSample = valid.allSatisfy { $0.asset != nil }
         songs = valid
         original = valid
         shuffled = false

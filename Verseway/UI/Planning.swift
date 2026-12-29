@@ -83,8 +83,9 @@ struct PlanCard: View {
                         if d.isSaved { d.panel = .search }
                         else { label = d.trip.title; saving = true }
                     }
-                    ControlIcon(symbol: "map.fill", label: "Trip options", tint: .roadBlue) { d.panel = .route }
                 }
+                ControlIcon(symbol: "map.fill", label: "Trip details and song endings", tint: .roadBlue) { d.panel = .route }
+                    .accessibilityIdentifier("routeDetails")
                 DismissButton(label: "Close directions") { d.browse() }
                     .accessibilityIdentifier("closePlan").padding(.trailing, -5).padding(.top, -4)
             }

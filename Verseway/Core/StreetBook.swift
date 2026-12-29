@@ -153,7 +153,11 @@ struct TraceTracker {
     var outsideHits = 0
     var endHits = 0
     mutating func accept(_ point: Pin, accuracy: Double, age: Double, on trip: Journey) -> State {
-        guard (0...65).contains(accuracy), (-3...15).contains(age), trip.line.length > 0 else { return .unreliable }
+        guard (0...65).contains(accuracy), (-3...15).contains(age), trip.line.length > 0 else {
+            endHits = 0
+            outsideHits = 0
+            return .unreliable
+        }
         let scale = trip.line.length / trip.metres
         let near = trip.line.nearest(point, hint: trip.fraction(at: lastTime), tolerance: 12 * scale)
         guard near.separation / scale < max(48, accuracy * 1.5) else {

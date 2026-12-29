@@ -2,6 +2,35 @@ import XCTest
 @testable import VersewayCore
 
 final class RobustnessTests: XCTestCase {
+    func testRouteDotsDescribeSongEndOrArrival() {
+        let home = London.home
+        let map = Soundtrack().mapping(from: 0, until: home.duration, rate: 10)
+        let notes = map.slices.map { $0.endpoint(on: home, units: .imperial) }
+        XCTAssertEqual(notes, ["Ends on Chelsea Embankment", "Ends on Oakley Street",
+                               "Ends on Sydney Street", "1 min 6 sec left at Home"])
+    }
+
+    func testMixedFavouritesKeepOneRealTimeClock() {
+        var q = Soundtrack()
+        let personal = Song(id: "private", title: "Recording", artist: "", duration: 257, hue: 2, file: "example.m4a")
+        q.load([Song.drive[1], personal])
+        XCTAssertFalse(q.isSample)
+        q.skip(1)
+        XCTAssertFalse(q.isSample)
+        q.shuffle()
+        XCTAssertFalse(q.isSample)
+        q.load(Song.afterDark)
+        XCTAssertTrue(q.isSample)
+    }
+
+    func testStaleFixInterruptsArrivalConfirmation() {
+        var tracker = TraceTracker()
+        let route = London.home
+        XCTAssertNotEqual(tracker.accept(route.finish, accuracy: 8, age: 1, on: route), .arrived)
+        XCTAssertEqual(tracker.accept(route.finish, accuracy: 8, age: 45, on: route), .unreliable)
+        XCTAssertNotEqual(tracker.accept(route.finish, accuracy: 8, age: 1, on: route), .arrived)
+        XCTAssertEqual(tracker.accept(route.finish, accuracy: 8, age: 2, on: route), .arrived)
+    }
     func testCoverColourFollowsSaturatedRegionAndIgnoresNeutralPixels() {
         let colour: [UInt8] = [25, 68, 219, 255]
         let neutral: [UInt8] = [230, 232, 230, 255]

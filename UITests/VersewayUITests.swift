@@ -68,6 +68,32 @@ import UIKit
         shot("11-Search")
     }
 
+    func testMemoryPlayback() {
+        start()
+        tap("history")
+        tap("myStreets")
+        tap("memory-King’s Road")
+        XCTAssertTrue(app.buttons["recall"].waitForExistence(timeout: 6))
+        shot("17-Replay")
+        tap("recall")
+        XCTAssertEqual(app.buttons["recall"].label, "Pause memory")
+        tap("recall")
+        XCTAssertEqual(app.buttons["recall"].label, "Play memory")
+        tap("backFromStreets")
+        XCTAssertTrue(app.buttons["home-go"].waitForExistence(timeout: 5))
+    }
+
+    func testSongBoundary() {
+        start()
+        tap("routeDetails")
+        tap("endpoint0")
+        XCTAssertTrue(app.buttons["Play from here"].waitForExistence(timeout: 6))
+        XCTAssertTrue(app.staticTexts["Left on Rose"].exists)
+        shot("18-Boundary")
+        tap("Play from here")
+        XCTAssertTrue(app.buttons["home-go"].waitForExistence(timeout: 5))
+    }
+
     func testArrival() {
         start(["-nearArrival"])
         XCTAssertTrue(app.buttons["stay"].waitForExistence(timeout: 12))

@@ -20,16 +20,23 @@ struct Panels: View {
                 case .route: RouteDetails(d: d)
                 case .streets: StreetList(d: d)
                 case .marker:
-                    if let song = d.currentPreview {
-                        VStack(spacing: 8) {
-                            Artwork(song: song, size: 100).shadow(color: .black.opacity(0.1), radius: 6, y: 3)
-                            Text(song.title).font(.title2.bold())
-                            Text(song.artist).foregroundStyle(.secondary)
-                            CapsuleAction(name: "Play from here") {
-                                d.panel = nil
-                                if let i = d.music.songs.firstIndex(of: song) { d.selectSong(i) }
-                            }.padding(.top, 8)
-                        }.padding(.horizontal, 22)
+                    if let item = d.currentPreview {
+                        ScrollView {
+                            VStack(spacing: 7) {
+                                Artwork(song: item.song, size: 81).shadow(color: .black.opacity(0.11), radius: 6, y: 3)
+                                Text(item.song.title).font(.title2.bold()).lineLimit(2)
+                                Text(item.song.artist).foregroundStyle(.secondary).lineLimit(1)
+                                Label(item.endpoint(on: d.trip, units: d.measure), systemImage: "mappin.circle.fill")
+                                    .font(.subheadline.weight(.semibold)).padding(.vertical, 4)
+                                    .accessibilityIdentifier("endpoint")
+                                CapsuleAction(name: "Play from here") {
+                                    d.panel = nil
+                                    if d.music.songs.indices.contains(item.index), d.music.songs[item.index] == item.song {
+                                        d.selectSong(item.index)
+                                    }
+                                }.padding(.top, 5)
+                            }.multilineTextAlignment(.center).padding(.horizontal, 22).padding(.bottom, 12)
+                        }
                     }
                 }
             }
@@ -226,6 +233,23 @@ struct RouteDetails: View {
                 Text(d.trip.demo ? "This is a simulated drive. The roads and speed display are for the demo." :
                     "Use a dedicated navigation app for driving. The route here is an estimate with no traffic refresh or automatic rerouting. Switching apps pauses Verseway.")
             }
+            Section {
+                ForEach(d.timeline.slices.prefix(12)) { item in
+                    Button { d.marker(item, boundary: true) } label: {
+                        HStack(spacing: 12) {
+                            Artwork(song: item.song, size: 43)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(item.song.title).font(.body.weight(.semibold)).foregroundStyle(.primary)
+                                Text(item.endpoint(on: d.trip, units: d.measure)).font(.subheadline).foregroundStyle(.secondary)
+                            }.lineLimit(2)
+                        }.foregroundStyle(.primary)
+                    }.accessibilityIdentifier("endpoint\(item.id)")
+                }
+            } header: {
+                Text(d.timeline.count > 12 ? "Next 12 songs" : "Songs on the route")
+            } footer: {
+                Text("White dots show where songs are expected to end. Tap a dot or an album on the map to explore the route.")
+            }
             Section("Directions") {
                 ForEach(d.trip.cues.indices, id: \.self) { n in
                     let cue = d.trip.cues[n]
@@ -288,7 +312,7 @@ struct StreetList: View {
                         Spacer()
                         Text("×\(play.count)").font(.subheadline).foregroundStyle(.secondary)
                     }
-                }.foregroundStyle(.primary)
+                }.foregroundStyle(.primary).accessibilityIdentifier("memory-" + play.street)
                 .swipeActions { Button("Forget", role: .destructive) { d.removeMemory(play) } }
             }
             if !d.history.isEmpty {

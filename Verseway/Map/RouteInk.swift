@@ -3,8 +3,9 @@ import MapKit
 
 struct Hit {
     let rect: CGRect
-    var song: Song? = nil
+    var track: Slice? = nil
     var memory: UUID? = nil
+    var boundary = false
 }
 
 extension CGPoint {
@@ -84,11 +85,12 @@ final class RouteInk: UIView {
                 ctx.road(points, item.song.paint.scaled(0.71), width + 2.4)
                 ctx.road(points, item.song.paint, width)
             }
-            for item in segments.dropFirst() {
+            for (previous, item) in zip(segments, segments.dropFirst()) {
                 let at = screen(route.position(at: item.from))
                 if !bounds.contains(at) { continue }
                 ctx.disk(at, radius: width * 0.57 + 1, color: item.song.paint.scaled(0.54))
                 ctx.disk(at, radius: width * 0.49, color: .white)
+                hits.append(Hit(rect: at.box(38), track: previous, boundary: true))
             }
         }
         if !arrival && page == .trip, let next = route.cues.first(where: { $0.time > time }),
@@ -119,7 +121,7 @@ final class RouteInk: UIView {
                 if following && item.to >= route.duration - 1 { continue }
                 let f = route.fraction(at: t)
                 let theta = route.line.heading(at: f) - (apple == nil ? lens.bearing : 0)
-                placeArtwork(item.song, near: point, theta: theta, memory: nil, size: room.width > 600 ? 48 : 41, ctx)
+                placeArtwork(item.song, near: point, theta: theta, track: item, size: room.width > 600 ? 48 : 41, ctx)
             }
         }
         drawCar(here, angle: angle, ctx)
@@ -148,7 +150,8 @@ final class RouteInk: UIView {
         }
     }
 
-    private func placeArtwork(_ song: Song, near p: CGPoint, theta: Double, memory: UUID?, size: CGFloat, _ ctx: CGContext) {
+    private func placeArtwork(_ song: Song, near p: CGPoint, theta: Double, track: Slice? = nil,
+                              memory: UUID? = nil, size: CGFloat, _ ctx: CGContext) {
         guard room.insetBy(dx: -15, dy: -10).contains(p) else { return }
         let step = size * 0.58 + 5
         let side: CGFloat = p.x > room.midX ? -1 : 1
@@ -196,7 +199,7 @@ final class RouteInk: UIView {
         if let image = Covers.shared.image(song) { image.draw(in: inner) }
         else { symbol("music.note", at: chosen, size: size / 2) }
         ctx.restoreGState()
-        hits.append(Hit(rect: r.insetBy(dx: -5, dy: -5), song: song, memory: memory))
+        hits.append(Hit(rect: r.insetBy(dx: -5, dy: -5), track: track, memory: memory))
     }
 
     private func shapePin(_ p: CGPoint, tint: UIColor, symbol name: String, _ ctx: CGContext) {

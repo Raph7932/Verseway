@@ -90,6 +90,7 @@ extension Drive {
     func pause() {
         playing = false
         player.releaseSession()
+        demoBook.gap()
         realBook.gap()
         lastHistoryFix = nil
     }
@@ -180,8 +181,8 @@ extension Drive {
         savedPlaces = updated
     }
 
-    func marker(_ item: Song) {
-        if page == .trip { expand(); return }
+    func marker(_ item: Slice, boundary: Bool) {
+        if page == .trip && !boundary { expand(); return }
         currentPreview = item
         panel = .marker
     }
@@ -381,7 +382,13 @@ extension Drive {
     }
     func askForAlternative(replace: Bool = false) {
         guard !trip.demo, let destination, !routing else { return }
-        if !replace && Date().timeIntervalSince(lastRequest) < 20 { return }
+        let elapsedSinceRequest = Date().timeIntervalSince(lastRequest)
+        if !replace && elapsedSinceRequest < 20 {
+            if alternative == nil {
+                alternativeMessage = "Check again in \(max(1, Int(ceil(20 - elapsedSinceRequest)))) seconds."
+            }
+            return
+        }
         lastRequest = Date()
         alternative = nil
         alternativeMessage = nil

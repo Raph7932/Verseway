@@ -130,7 +130,7 @@ struct Lens {
         glass.following = d.page == .trip && !d.manual && !d.overview
         glass.actual = !d.demo && d.page == .trip ? d.live.location.map { Pin($0.coordinate) } : nil
         glass.outside = d.offRoute
-        let newKey = "\(d.page)-\(d.trip.id)-\(d.recenterID)-\(d.overview)-\(d.demo)"
+        let newKey = "\(d.page)-\(d.trip.id)-\(d.recenterID)-\(d.overview)-\(d.demo)-\(d.currentMemory?.uuidString ?? "")"
         if newKey != key {
             free = false
             key = newKey
@@ -159,7 +159,7 @@ struct Lens {
             apple.layoutMargins = UIEdgeInsets(top: max(0, room.top - 4), left: max(0, room.leading),
                                                 bottom: max(0, room.bottom - 4), right: max(0, room.trailing))
             guard !free else { return }
-            let points = d.page == .streets ? glass.memories.flatMap(\.points) : d.trip.line.vertices
+            let points = d.page == .streets ? (d.selectedMemory?.points ?? glass.memories.flatMap(\.points)) : d.trip.line.vertices
             guard let first = points.first else { return }
             let current = glass.actual ?? d.trip.position(at: d.routeTime)
             let tracking = glass.following || d.page == .arrived
@@ -189,8 +189,12 @@ struct Lens {
         case .places:
             target = Lens(focus: Pin(1970, 1540), anchor: Pin(frame.midX, frame.midY), scale: max(0.30, frame.width / 1340))
         case .streets:
-            target = Lens(focus: Pin(922, 1090), anchor: Pin(frame.midX, frame.midY),
-                          scale: min(frame.width / 1560, frame.height / 1400))
+            if let memory = d.selectedMemory {
+                target = .fit(memory.points, in: frame, padding: min(65, frame.height * 0.15), minSpan: 560)
+            } else {
+                target = Lens(focus: Pin(922, 1090), anchor: Pin(frame.midX, frame.midY),
+                              scale: min(frame.width / 1560, frame.height / 1400))
+            }
         case .arrived:
             target = Lens(focus: route.finish, anchor: Pin(frame.midX, frame.midY + 15),
                           scale: max(0.82, frame.width / 490))
@@ -280,7 +284,7 @@ struct Lens {
         let p = gesture.location(in: self)
         if let match = glass.hits.last(where: { $0.rect.contains(p) }) {
             if let memory = match.memory { drive?.currentMemory = memory }
-            else if let item = match.song { drive?.marker(item) }
+            else if let item = match.track { drive?.marker(item, boundary: match.boundary) }
             return
         }
         if glass.page == .streets {

@@ -153,7 +153,7 @@ struct Dashboard: View {
                 Button { d.closeStreets() } label: {
                     Label("Back", systemImage: "chevron.left").font(.subheadline.weight(.semibold))
                         .padding(.horizontal, 15).frame(height: 44).floatSurface(23)
-                }.buttonStyle(Press())
+                }.buttonStyle(Press()).accessibilityIdentifier("backFromStreets")
             } else if d.page != .arrived {
                 Button { d.panel = .search } label: {
                     HStack(spacing: 7) {

@@ -27,7 +27,7 @@ final class Drive {
     var staying = false
     var pausedTour = false
     var songEnded = false
-    var currentPreview: Song?
+    var currentPreview: Slice?
     var currentMemory: UUID?
     var previousPage: Page = .plan
     var liveHistory = false
@@ -72,6 +72,7 @@ final class Drive {
     @ObservationIgnored var routeTask: Task<Void, Never>?
     @ObservationIgnored var wantsResume = false
     @ObservationIgnored var backgrounded = false
+    @ObservationIgnored var resumeLocation = false
     @ObservationIgnored var historyDirty = false
     @ObservationIgnored var holdSimulation = false
 
@@ -217,6 +218,7 @@ final class Drive {
         staying = false
         songEnded = false
         lastCue = -1
+        lastRequest = .distantPast
         tracker = TraceTracker()
         locationMessage = nil
         offRoute = false
@@ -308,13 +310,15 @@ final class Drive {
         else if playing { pause() }
         narrator.stopSpeaking(at: .immediate)
         saveHistory()
-        if live.requested { live.stop() }
+        resumeLocation = live.requested
+        if resumeLocation { live.stop() }
         UIApplication.shared.isIdleTimerDisabled = false
     }
     func foreground() {
         backgrounded = false
         lastTick = Date()
-        if (!trip.demo && (page == .trip || page == .plan)) || panel == .search { live.request() }
+        if (!trip.demo && (page == .trip || page == .plan)) || (panel == .search && resumeLocation) { live.request() }
+        resumeLocation = false
         UIApplication.shared.isIdleTimerDisabled = page == .trip
     }
 
