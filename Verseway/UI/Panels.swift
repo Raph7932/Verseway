@@ -81,7 +81,7 @@ struct SearchPlaces: View {
                         pendingDestination = nil
                         choosingStart = false
                         query = ""
-                    }
+                    }.accessibilityIdentifier("cancelStart")
                 } footer: {
                     Text("Search above for a starting point, or pick a place below. A preview from a chosen place uses Apple Maps without following your location.")
                 }
@@ -232,7 +232,7 @@ struct SearchPlaces: View {
                     if !place.address.isEmpty { Text(place.address).font(.subheadline).foregroundStyle(.secondary) }
                 }.lineLimit(2)
             }.foregroundStyle(.primary)
-        }.buttonStyle(.plain).disabled(d.routing)
+        }.buttonStyle(.plain).disabled(d.routing).accessibilityIdentifier("place-" + place.title)
     }
 
     func chooseStart(then place: Place? = nil) {

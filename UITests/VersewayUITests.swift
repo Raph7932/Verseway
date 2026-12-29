@@ -66,6 +66,12 @@ import UIKit
         tap("closePanel")
         tap("places")
         shot("11-Search")
+        tap("chooseStart")
+        XCTAssertTrue(app.buttons["cancelStart"].waitForExistence(timeout: 5))
+        tap("place-Sydney Town Hall")
+        XCTAssertTrue(app.buttons["chooseStart"].waitForExistence(timeout: 6))
+        XCTAssertTrue(app.buttons["chooseStart"].label.contains("Sydney Town Hall"))
+        shot("19-StartingPoint")
     }
 
     func testMemoryPlayback() {

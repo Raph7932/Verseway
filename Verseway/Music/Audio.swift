@@ -317,6 +317,10 @@ final class Playback: NSObject, AVAudioPlayerDelegate {
             let local = try AVAudioPlayer(contentsOf: url)
             local.delegate = self
             local.volume = loweredForVoice ? 0.29 : 1
+            #if DEBUG && targetEnvironment(simulator)
+            // The still-screen tests freeze the route clock. Keep the same song if capture is slow.
+            if ProcessInfo.processInfo.arguments.contains("-visualCheck") { local.numberOfLoops = -1 }
+            #endif
             local.currentTime = offset
             clip = local
             guard local.prepareToPlay(), local.play() else { fail("Unable to start this recording."); return }

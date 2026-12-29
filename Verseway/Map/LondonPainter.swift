@@ -170,8 +170,10 @@ struct LondonPainter {
             var r = (angle - lens.bearing).truncatingRemainder(dividingBy: .pi)
             if r > .pi / 2 { r -= .pi }
             if r < -.pi / 2 { r += .pi }
-            let w = size.width * abs(cos(r)) + size.height * abs(sin(r)) + 6
-            let h = size.width * abs(sin(r)) + size.height * abs(cos(r)) + 5
+            let horizontal: CGFloat = CGFloat(abs(cos(r)))
+            let vertical: CGFloat = CGFloat(abs(sin(r)))
+            let w: CGFloat = size.width * horizontal + size.height * vertical + 6
+            let h: CGFloat = size.width * vertical + size.height * horizontal + 5
             let box = CGRect(x: pos.x - w * 0.5, y: pos.y - h * 0.5, width: w, height: h)
             guard !used.contains(where: { $0.intersects(box) }) else { return }
             used.append(box)
