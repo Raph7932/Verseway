@@ -2,6 +2,17 @@ import XCTest
 @testable import VersewayCore
 
 final class RobustnessTests: XCTestCase {
+    func testCoverColourFollowsSaturatedRegionAndIgnoresNeutralPixels() {
+        let colour: [UInt8] = [25, 68, 219, 255]
+        let neutral: [UInt8] = [230, 232, 230, 255]
+        let bytes = Array(repeating: neutral, count: 48) + Array(repeating: colour, count: 16)
+        let rgb = AlbumColour.rgb(bytes.flatMap { $0 })!
+        XCTAssertGreaterThan(rgb & 255, 200)
+        XCTAssertLessThan((rgb >> 16) & 255, 60)
+        XCTAssertNil(AlbumColour.rgb(neutral))
+        XCTAssertNil(AlbumColour.rgb([]))
+        XCTAssertNil(AlbumColour.rgb([200, 20, 99, 0]))
+    }
     func testPersonalChorusNeverMovesAnInstruction() {
         var q = Soundtrack()
         q.load([Song(id: "mine", title: "Local", artist: "", duration: 181, hue: 0)])

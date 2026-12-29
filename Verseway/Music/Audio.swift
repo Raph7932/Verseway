@@ -58,11 +58,30 @@ enum LocalShelf {
 final class Covers {
     static let shared = Covers()
     private let cache = NSCache<NSString, UIImage>()
+    private var swatches: [String: Int] = [:]
     private let atlas = Assets.image("Covers")?.cgImage
     private var items: [UInt64: MPMediaItem] = [:]
     private init() { cache.countLimit = 120 }
 
     func register(_ item: MPMediaItem) { items[item.persistentID] = item }
+    func swatch(_ song: Song) -> Int? {
+        if let code = swatches[song.id] { return code < 0 ? nil : code }
+        guard let raster = image(song)?.cgImage else {
+            swatches[song.id] = -1
+            return nil
+        }
+        var rgba = [UInt8](repeating: 0, count: 16 * 16 * 4)
+        rgba.withUnsafeMutableBytes { pixels in
+            guard let context = CGContext(data: pixels.baseAddress, width: 16, height: 16,
+                bitsPerComponent: 8, bytesPerRow: 64, space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return }
+            context.interpolationQuality = .medium
+            context.draw(raster, in: CGRect(x: 0, y: 0, width: 16, height: 16))
+        }
+        let tone = AlbumColour.rgb(rgba)
+        swatches[song.id] = tone ?? -1
+        return tone
+    }
     func item(_ persistentID: UInt64) -> MPMediaItem? {
         guard MPMediaLibrary.authorizationStatus() == .authorized else { return nil }
         if let match = items[persistentID] { return match }

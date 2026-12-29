@@ -13,8 +13,9 @@ extension UIColor {
     }
 }
 
-extension Song {
+@MainActor extension Song {
     var paint: UIColor {
+        if asset == nil, let tone = Covers.shared.swatch(self) { return UIColor(rgb: tone) }
         let palette = [0xFA2354, 0xFF9208, 0x0488FA, 0xAC54E0, 0x00B7A1, 0x30AED8]
         return UIColor(rgb: palette[hue.clamped(0, palette.count - 1)])
     }

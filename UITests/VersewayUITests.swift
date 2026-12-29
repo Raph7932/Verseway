@@ -1,4 +1,5 @@
 import XCTest
+import UIKit
 
 @MainActor final class VersewayUITests: XCTestCase {
     var app: XCUIApplication!
