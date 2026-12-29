@@ -115,13 +115,19 @@ final class RouteTests: XCTestCase {
     func testHistorySeparatesListeningAndMotion() throws {
         var b = StreetBook()
         let song = Song.drive[0]
-        b.recordDemo(London.home, song: song, from: 0, to: 91)
+        let turn = London.home.cues[0].time
+        b.recordDemo(London.home, song: song, from: 0, to: turn - 1)
+        XCTAssertEqual(b.plays.map(\.street), ["Chelsea Bridge"])
+        // A single update can span both sides of the musical turn.
+        b.recordDemo(London.home, song: song, from: turn - 1, to: turn + 1)
         XCTAssertEqual(b.plays.count, 2)
         XCTAssertEqual(b.plays[0].street, "Chelsea Embankment")
-        b.recordDemo(London.home, song: song, from: 91, to: 115)
+        XCTAssertEqual(b.plays[1].count, 1)
+        XCTAssertEqual(b.plays[1].points.last, b.plays[0].points.first)
+        b.recordDemo(London.home, song: song, from: turn + 1, to: turn + 20)
         XCTAssertEqual(b.plays[0].count, 1)
         b.markSongChange()
-        b.recordDemo(London.home, song: song, from: 115, to: 135)
+        b.recordDemo(London.home, song: song, from: turn + 20, to: turn + 40)
         XCTAssertEqual(b.plays[0].count, 2)
         b.record(street: "Chelsea Embankment", song: song, demo: false, points: [.zero])
         XCTAssertEqual(b.plays.count, 3)
