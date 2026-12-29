@@ -274,6 +274,7 @@ final class Drive {
         let dt = now.timeIntervalSince(lastTick).clamped(0.0, 0.45)
         lastTick = now
         if backgrounded || holdSimulation { return }
+        if playing { player.setSpeaking(guidance && page == .trip && narrator.isSpeaking) }
         if playing, let time = player.sampleTime(duration: song.duration), time.isFinite {
             music.offset = time
         }
@@ -337,13 +338,17 @@ final class Drive {
         if trip.demo { line.voice = AVSpeechSynthesisVoice(language: "en-GB") }
         line.rate = AVSpeechUtteranceDefaultSpeechRate
         if narrator.isSpeaking { narrator.stopSpeaking(at: .immediate) }
+        player.setSpeaking(true)
         narrator.speak(line)
     }
 
     func muteToggle() {
         guidance.toggle()
         UserDefaults.standard.set(guidance, forKey: "guidance")
-        if !guidance { narrator.stopSpeaking(at: .immediate) }
+        if !guidance {
+            narrator.stopSpeaking(at: .immediate)
+            player.setSpeaking(false)
+        }
         toast(guidance ? "Voice guidance on" : "Voice guidance off")
     }
 }

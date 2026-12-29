@@ -31,6 +31,7 @@ if test -s "$sandbox/Documents/Probe.txt"; then
   cp "$sandbox/Documents/Probe.txt" output/
   sleep 4
   xcrun simctl io "$phone" screenshot output/Sample.png
+  python3 Scripts/check_probe.py output/Probe.txt
 else
   echo "No probe report"
   exit 1

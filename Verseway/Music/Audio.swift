@@ -224,6 +224,7 @@ final class MusicLibrary {
 @MainActor
 final class Playback: NSObject, AVAudioPlayerDelegate {
     private var clip: AVAudioPlayer?
+    private var loweredForVoice = false
     private var player: MPMusicPlayerController?
     private var token = UUID()
     private(set) var active: String?
@@ -296,10 +297,18 @@ final class Playback: NSObject, AVAudioPlayerDelegate {
             try session.setActive(true)
             let local = try AVAudioPlayer(contentsOf: url)
             local.delegate = self
+            local.volume = loweredForVoice ? 0.29 : 1
             local.currentTime = offset
             clip = local
             guard local.prepareToPlay(), local.play() else { fail("Unable to start this recording."); return }
         } catch { fail("Couldn’t play this recording. \(error.localizedDescription)") }
+    }
+
+    /// Adjust only this app's local recording. Never change the device or music library volume.
+    func setSpeaking(_ active: Bool) {
+        guard loweredForVoice != active else { return }
+        loweredForVoice = active
+        clip?.setVolume(active ? 0.29 : 1, fadeDuration: active ? 0.12 : 0.45)
     }
 
     func sampleTime(duration: Double) -> Double? {
@@ -353,9 +362,10 @@ final class Playback: NSObject, AVAudioPlayerDelegate {
 
     func releaseSession() {
         stop()
+        loweredForVoice = false
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
-    private func fail(_ message: String) { stop(); onError?(message) }
+    private func fail(_ message: String) { releaseSession(); onError?(message) }
 
     nonisolated func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
         Task { @MainActor [weak self] in

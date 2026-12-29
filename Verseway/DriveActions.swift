@@ -15,8 +15,11 @@ extension Drive {
             if let first = imported.first {
                 result("Imported audio duration: \(first.duration)")
                 load([first], name: "Import test", autoplay: true)
-                try? await Task.sleep(for: .seconds(1.6))
-                result("AVAudioPlayer seconds after 1.6 s: \(music.offset)")
+                for _ in 0..<65 {
+                    if music.offset > 1.15 { break }
+                    try? await Task.sleep(for: .milliseconds(120))
+                }
+                result("AVAudioPlayer elapsed seconds: \(music.offset)")
                 pause()
                 load(Song.drive, name: "Drive home")
                 try? library.remove(first)
@@ -26,6 +29,7 @@ extension Drive {
         let townHall = CLLocation(latitude: -33.87312, longitude: 151.20634)
         let opera = Place(name: "Sydney Opera House", address: "Bennelong Point",
                           point: Pin(CLLocationCoordinate2D(latitude: -33.85709, longitude: 151.21526)))
+        result("Injected position checks: " + positionProbe(from: Pin(townHall.coordinate), to: opera.point))
         do {
             live.location = townHall
             let matches = try await live.find("Sydney Opera House, Sydney NSW, Australia")
@@ -43,18 +47,82 @@ extension Drive {
         try? (lines.joined(separator: "\n") + "\n").write(to: report, atomically: true, encoding: .utf8)
     }
 
+    /// Exercise the production location state machine using isolated public test coordinates.
+    /// This path never starts CLLocationManager, stores history or requests an account.
+    private func positionProbe(from source: Pin, to end: Pin) -> String {
+        let middle = source.interpolate(end, 0.5)
+        let outside = middle + Pin(4800, 5100)
+        let route = Journey(id: "probe", title: "Test location", address: "", label: "Test",
+            metres: source.map.distance(to: end.map), legs: [
+                Leg(street: "Fixture", points: [source, middle, end], seconds: 600, move: .finish, next: "End")
+            ])
+        var checks: [String] = []
+        defer {
+            browse()
+            tracker = TraceTracker()
+            locationMessage = nil
+            offRoute = false
+        }
+        func receive(_ p: Pin, accuracy: Double = 6) {
+            let fix = CLLocation(coordinate: p.coordinate, altitude: 0, horizontalAccuracy: accuracy,
+                                 verticalAccuracy: -1, timestamp: Date())
+            live.location = fix
+            updatePosition(fix)
+        }
+        trip = route
+        page = .trip
+        receive(middle)
+        if abs(elapsed - 300) < 0.03 { checks.append("progress") }
+        receive(end, accuracy: 250)
+        if locationMessage != nil && page == .trip && abs(elapsed - 300) < 0.03 { checks.append("filtered") }
+        receive(outside)
+        receive(outside)
+        if offRoute { checks.append("off-route") }
+        receive(middle)
+        if !offRoute && locationMessage == nil { checks.append("rejoined") }
+        receive(end)
+        if page == .trip { checks.append("confirming") }
+        receive(end)
+        if page == .arrived && !live.requested { checks.append("arrived") }
+        return checks.joined(separator: ", ")
+    }
+
     /// A deterministic walkthrough for recording the real native views on a clean simulator.
     func captureTour() async {
+        let folder = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let signal = folder.appendingPathComponent("BeginCapture")
+        let log = folder.appendingPathComponent("Cues.txt")
+        var events: [String] = []
+        func record(_ name: String) {
+            let stamp = Date().timeIntervalSince1970
+            events.append("\(stamp) \(name) \(song.id) \(music.offset) \(Int(elapsed))")
+            try? events.joined(separator: "\n").write(to: log, atomically: true, encoding: .utf8)
+        }
         do {
             guidance = false
-            try await Task.sleep(for: .seconds(5))
+            browse()
+            try await Task.sleep(for: .seconds(1))
+            record("ready")
+            for _ in 0..<240 {
+                if FileManager.default.fileExists(atPath: signal.path) { break }
+                try await Task.sleep(for: .milliseconds(125))
+            }
+            record("places")
+            try await Task.sleep(for: .seconds(2))
+            chooseDemo()
+            record("plan")
+            try await Task.sleep(for: .seconds(3.8))
             go(London.home)
-            try await Task.sleep(for: .seconds(11.7))
+            record("play")
+            try await Task.sleep(for: .seconds(15.7))
             skip(2)
+            record("skip")
             try await Task.sleep(for: .seconds(2.8))
             expand()
-            try await Task.sleep(for: .seconds(3))
+            record("player")
+            try await Task.sleep(for: .seconds(3.5))
             takeRoute(London.long)
+            record("detour")
             try await Task.sleep(for: .seconds(3.6))
             resetCamera()
             try await Task.sleep(for: .seconds(2.4))
@@ -62,14 +130,24 @@ extension Drive {
             elapsed = 892
             selectSong(0)
             seek(to: 14.4)
+            record("jump")
             try await Task.sleep(for: .seconds(3))
             stay()
+            record("stay")
             try await Task.sleep(for: .seconds(5.1))
             if page == .arrived { finishTrip() }
             try await Task.sleep(for: .seconds(1.2))
             showStreets()
+            record("streets")
             try await Task.sleep(for: .seconds(2.2))
-            currentMemory = history.first(where: { $0.street == "King’s Road" })?.id
+            if let street = history.first(where: { $0.street == "King’s Road" }) {
+                currentMemory = street.id
+                try await Task.sleep(for: .seconds(1.5))
+                listen(street)
+                record("replay")
+                try await Task.sleep(for: .seconds(3.75))
+            }
+            record("done")
         } catch { return }
     }
     #endif

@@ -2,6 +2,7 @@
 set -euo pipefail
 base="$RUNNER_TEMP/Verseway-package"
 out="$PWD/output"
+verify="$PWD/Scripts/check_probe.py"
 mkdir -p "$base" "$out"
 python3 Scripts/package.py --out "$base"
 unzip -q "$base/Verseway-iPad.zip" -d "$base"
@@ -54,3 +55,4 @@ cat "$out/iPad-Playground-Check.txt"
 xcrun simctl launch --terminate-running-process "$tablet" "$bundle" -visualCheck -AppleLanguages '(en)' -AppleLocale en_AU
 sleep 6
 xcrun simctl io "$tablet" screenshot "$out/iPad-Playground.png"
+python3 "$verify" "$out/iPad-Playground-Check.txt"
